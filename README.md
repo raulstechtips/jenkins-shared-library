@@ -562,6 +562,15 @@ The command runs from `charts/`:
 helm upgrade -i redis . -f overrides.yaml -n redis --wait --timeout 10m
 ```
 
+Both install steps install into the dev cluster, not into the cluster where Jenkins runs.
+They run their commands inside `withDeployKubeconfig`. That step reads the settings in
+`resources/dev/raulstechtips/jenkins/deploy/settings.yaml` and, with the `jenkins-infisical`
+credential, reads `KUBECONFIG_ADMIN` from Infisical environment `dev`, path `/admin/kubernetes`.
+It writes the kubeconfig to a mode 600 file in `/dev/shm` of the `kubectl` container, sets
+`KUBECONFIG` to that file for the commands, and removes the file at the end, also when a
+command fails. The credential is bound only while the step reads the secret. The install fails
+when the login fails or the secret is missing or empty.
+
 The library quotes each config value as one shell argument.
 `renderChart` checks that same combination and writes
 `.pipeline/render/deployment.yaml` when the list is not empty. With `helm-test`
