@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The MinIO jobs use the maintained `pgsty/mc` client `RELEASE.2026-11-12T00-00-00Z` instead of `minio/mc` `RELEASE.2025-08-13T08-35-41Z`. `installMinioTools` checks the SHA-256 of the `mcli` archive, unpacks it and installs `mcli` as `mc`, so the job scripts do not change ([DEVSECOPS-229](https://raulstechtips.atlassian.net/browse/DEVSECOPS-229))
+
 ### Fixed
 
 - `infisicalReleaseSync` no longer uses the Groovy spread operator (`*.`), which Jenkins CPS rejects at compile time, so the release sync job can run. Update the `buildDockerImage` build-args test for the Kaniko cache flags ([DEVSECOPS-208](https://raulstechtips.atlassian.net/browse/DEVSECOPS-208))

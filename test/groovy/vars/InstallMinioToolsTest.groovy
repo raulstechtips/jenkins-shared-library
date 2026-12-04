@@ -63,9 +63,9 @@ class InstallMinioToolsTest extends BasePipelineTest {
         Map pins = new Yaml().load(toolsText)
         assertTrue(script.startsWith('set -eu'), script)
         assertTrue(script.contains('bin="${WORKSPACE}/.minio-tools/bin"'), script)
-        assertTrue(script.contains("curl -fsSL -o \"\$tmp/mc\" '${pins.mc.url}'".toString()), script)
+        assertTrue(script.contains("curl -fsSL -o \"\$tmp/mc.tar.gz\" '${pins.mc.url}'".toString()), script)
         assertTrue(script.contains("curl -fsSL -o \"\$tmp/infisical.tar.gz\" '${pins.infisical.url}'".toString()), script)
-        assertTrue(script.contains("echo '${pins.mc.sha256}  '\"\$tmp/mc\" | sha256sum -c -".toString()), script)
+        assertTrue(script.contains("echo '${pins.mc.sha256}  '\"\$tmp/mc.tar.gz\" | sha256sum -c -".toString()), script)
         assertTrue(script.contains("echo '${pins.infisical.sha256}  '\"\$tmp/infisical.tar.gz\" | sha256sum -c -".toString()), script)
         assertTrue(script.contains('trap \'rm -rf "$tmp"\' EXIT'), script)
     }
@@ -76,7 +76,9 @@ class InstallMinioToolsTest extends BasePipelineTest {
 
         String script = shCalls[0].script
         assertTrue(script.lastIndexOf('sha256sum') < script.indexOf('tar -xzf'), script)
-        assertTrue(script.indexOf('tar -xzf') < script.indexOf('chmod +x'), script)
+        assertTrue(script.lastIndexOf('tar -xzf') < script.indexOf('chmod +x'), script)
+        assertTrue(script.contains('tar -xzf "$tmp/mc.tar.gz" -C "$tmp" mcli'), script)
+        assertTrue(script.contains('cp "$tmp/mcli" "$bin/mc"'), script)
         assertTrue(script.contains('chmod +x "$bin/mc" "$bin/infisical"'), script)
     }
 
