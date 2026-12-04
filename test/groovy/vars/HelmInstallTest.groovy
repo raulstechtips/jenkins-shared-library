@@ -9,6 +9,7 @@ class HelmInstallTest extends BasePipelineTest {
     private List calls
     private String current
     private String directory
+    private boolean withKubeconfig
 
     @Override
     @BeforeEach
@@ -17,7 +18,17 @@ class HelmInstallTest extends BasePipelineTest {
         calls = []
         current = null
         directory = null
+        withKubeconfig = false
         binding.setVariable('scm', [:])
+        helper.registerAllowedMethod('withDeployKubeconfig', [Closure]) { Closure body ->
+            assertEquals('kubectl', current)
+            withKubeconfig = true
+            try {
+                body.call()
+            } finally {
+                withKubeconfig = false
+            }
+        }
         helper.registerAllowedMethod('checkout', [Map]) { Map args -> calls << ['checkout', current, args] }
         helper.registerAllowedMethod('container', [String, Closure]) { String name, Closure body ->
             String previous = current
@@ -50,7 +61,7 @@ class HelmInstallTest extends BasePipelineTest {
         }
         helper.registerAllowedMethod('sh', [String]) { String script ->
             assertEquals('charts', directory)
-            calls << ['sh', current, script]
+            calls << ['sh', current, script, withKubeconfig]
         }
     }
 
@@ -140,5 +151,11 @@ class HelmInstallTest extends BasePipelineTest {
         run(cfg('helm-image-tag-path': '.image["tag.name"]'))
         assertEquals("TAG='1.2.3' yq -i '.image[\"tag.name\"] = strenv(TAG)' values.yaml".toString(),
             shCommands().find { it.contains('yq') })
+    }
+
+    @Test
+    void runsEveryShellCommandWithTheDeployKubeconfig() {
+        run(cfg())
+        assertTrue(calls.findAll { it[0] == 'sh' }.every { it[3] })
     }
 }
