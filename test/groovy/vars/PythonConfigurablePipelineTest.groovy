@@ -25,7 +25,7 @@ class PythonConfigurablePipelineTest extends LanguagePipelineTestSupport {
             calls*.name.findAll { it in ['runBuildCommand', 'runTestCommand', 'stash', 'buildDockerImage'] })
         assertEquals([[name: 'image-context', includes: '**/*',
             excludes: '.git,.git/**,.pipeline/**,.venv/**', useDefaultExcludes: false]], stashes)
-        assertEquals('harbor.dev.raulstechtips.dev/raulstechtips/serenewealth-backend-service:' +
+        assertEquals('harbor.prod.raulstechtips.dev/raulstechtips/serenewealth-backend-service:' +
             '0.1.0-main-0067101-13@' + digest, callNamed('trivyImageScan').argument)
         assertJobStatusSuccess()
     }
