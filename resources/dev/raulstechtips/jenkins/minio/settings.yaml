@@ -1,4 +1,4 @@
-minioEndpoint: https://s3-api.dev.raulstechtips.dev
+minioEndpoint: https://s3-api.prod.raulstechtips.dev
 infisicalApiUrl: https://infisical.prod.raulstechtips.dev/api
 infisicalProjectId: a86484a5-93d4-4443-a85f-105e822d5973
 environments: [dev, staging, prod]
