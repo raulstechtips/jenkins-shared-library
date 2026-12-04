@@ -7,10 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
-- The MinIO jobs use the maintained `pgsty/mc` client `RELEASE.2026-11-12T00-00-00Z` instead of `minio/mc` `RELEASE.2025-08-13T08-35-41Z`. `installMinioTools` checks the SHA-256 of the `mcli` archive, unpacks it and installs `mcli` as `mc`, so the job scripts do not change ([DEVSECOPS-229](https://raulstechtips.atlassian.net/browse/DEVSECOPS-229))
-
 ### Fixed
 
 - `infisicalReleaseSync` no longer uses the Groovy spread operator (`*.`), which Jenkins CPS rejects at compile time, so the release sync job can run. Update the `buildDockerImage` build-args test for the Kaniko cache flags ([DEVSECOPS-208](https://raulstechtips.atlassian.net/browse/DEVSECOPS-208))
@@ -34,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add the `argo-deploy-targets` config key, so that `argoDeploy` opens one dev deploy PR for each listed Argo file instead of only `argo/dev/<project-name>.yaml` ([DEVSECOPS-47](https://raulstechtips.atlassian.net/browse/DEVSECOPS-47))
 
 ### Changed
+- The MinIO jobs use the maintained `pgsty/mc` client `RELEASE.2026-11-12T00-00-00Z` instead of `minio/mc` `RELEASE.2025-08-13T08-35-41Z`. `installMinioTools` checks the SHA-256 of the `mcli` archive, unpacks it and installs `mcli` as `mc`, so the job scripts do not change ([DEVSECOPS-229](https://raulstechtips.atlassian.net/browse/DEVSECOPS-229))
 - Updated Infisical URL to Production Instance ([DEVSECOPS-225](https://raulstechtips.atlassian.net/browse/DEVSECOPS-225)).
 - Build the image of the language pipelines (`pythonConfigurablePipeline`, `nodeConfigurablePipeline` and `javaConfigurablePipeline`) on the `builder-medium` agent (5Gi memory request, 7Gi limit, from the `jenkins` chart) instead of `builder` (4Gi limit), because Kaniko ran out of memory on the serenewealth-backend-service image ([SWEALTH-380](https://raulstechtips.atlassian.net/browse/SWEALTH-380))
 - `discoverJobsPipeline()` keeps the triggers that an operational pipeline declares, for example `triggers { cron(...) }`, when it refreshes the jobs. It no longer removes them. Discovery itself still adds no trigger, so jobs without a `triggers` block stay manual. The fixed Job DSL script changed, so it needs one new administrator approval ([DEVSECOPS-208](https://raulstechtips.atlassian.net/browse/DEVSECOPS-208)).
