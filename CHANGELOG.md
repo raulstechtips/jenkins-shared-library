@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add the `argo-deploy-targets` config key, so that `argoDeploy` opens one dev deploy PR for each listed Argo file instead of only `argo/dev/<project-name>.yaml` ([DEVSECOPS-47](https://raulstechtips.atlassian.net/browse/DEVSECOPS-47))
 
 ### Changed
+
+- Push images and charts to, and scan them from, the production Harbor at `harbor.prod.raulstechtips.dev` after Harbor moved from dev to prod ([DEVSECOPS-232](https://raulstechtips.atlassian.net/browse/DEVSECOPS-232)).
 - The MinIO jobs use the maintained `pgsty/mc` client `RELEASE.2026-11-12T00-00-00Z` instead of `minio/mc` `RELEASE.2025-08-13T08-35-41Z`. `installMinioTools` checks the SHA-256 of the `mcli` archive, unpacks it and installs `mcli` as `mc`, so the job scripts do not change ([DEVSECOPS-229](https://raulstechtips.atlassian.net/browse/DEVSECOPS-229))
 - The MinIO jobs use the PROD silo endpoint `https://s3-api.prod.raulstechtips.dev` instead of `https://s3-api.dev.raulstechtips.dev` ([DEVSECOPS-229](https://raulstechtips.atlassian.net/browse/DEVSECOPS-229))
 - `helmInstall` and `helmCleanInstall` install into the dev cluster with the kubeconfig in Infisical `dev:/admin/kubernetes/KUBECONFIG_ADMIN`, read with the `jenkins-infisical` credential by the new `withDeployKubeconfig` step, so they keep working after Jenkins moves to the PROD cluster. The kubeconfig stays in `/dev/shm` and is removed after the install ([DEVSECOPS-230](https://raulstechtips.atlassian.net/browse/DEVSECOPS-230)).
