@@ -167,6 +167,8 @@ def call() {
                         agent {
                             kubernetes {
                                 inheritFrom 'builder'
+                                // Kaniko runs as root: the jenkins chart runs image builds in their own namespace (Pod Security baseline).
+                                namespace 'jenkins-builds'
                             }
                         }
                         steps {

@@ -93,6 +93,8 @@ def call() {
                             kubernetes {
                                 // The jenkins chart template gives Kaniko a 10Gi request and a 12Gi limit.
                                 inheritFrom 'builder-large'
+                                // Kaniko runs as root: the jenkins chart runs image builds in their own namespace (Pod Security baseline).
+                                namespace 'jenkins-builds'
                             }
                         }
                         steps {

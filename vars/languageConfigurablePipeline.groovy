@@ -174,6 +174,8 @@ def call(Map language) {
                             kubernetes {
                                 // The jenkins chart template gives Kaniko a 5Gi request and a 7Gi limit.
                                 inheritFrom 'builder-medium'
+                                // Kaniko runs as root: the jenkins chart runs image builds in their own namespace (Pod Security baseline).
+                                namespace 'jenkins-builds'
                             }
                         }
                         steps {
