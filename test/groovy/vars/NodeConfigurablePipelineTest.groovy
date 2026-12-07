@@ -37,14 +37,14 @@ class NodeConfigurablePipelineTest extends LanguagePipelineTestSupport {
         binding.getVariable('env').BRANCH_NAME = 'feature/SWEALTH-333-x'
         runPipeline()
 
-        assertEquals('helmInstall', calls.last().name)
-        assertEquals('Helm install', calls.last().stage)
+        assertEquals(['helmInstall', 'secobserveGate'], calls.takeRight(2)*.name)
+        assertEquals('Helm install', callNamed('helmInstall').stage)
         assertNull(callNamed('updateChartVersion'))
         assertJobStatusSuccess()
     }
 
     @Test
-    void strictSecurityGatePreventsBranchInstall() {
+    void strictSecurityGateAllowsBranchInstall() {
         configText = fixture('serenewealth-front-end')
         chartPresent = true
         binding.getVariable('env').BRANCH_NAME = 'feature/SWEALTH-333-x'
@@ -52,19 +52,19 @@ class NodeConfigurablePipelineTest extends LanguagePipelineTestSupport {
         assertThrows(IllegalArgumentException) { runPipeline() }
         assertNotNull(callNamed('helmPackageUpload'))
         assertEquals('secobserveGate', calls.last().name)
-        assertNull(callNamed('helmInstall'))
+        assertNotNull(callNamed('helmInstall'))
         assertJobStatusFailure()
     }
 
     @Test
     void advisorySecurityGateAllowsBranchInstall() {
         configText = fixture('serenewealth-front-end').replace('  pipeline-steps:',
-            '  security-gate-fail-on-failure: false\n  pipeline-steps:')
+            '  security-gate-fail: false\n  pipeline-steps:')
         chartPresent = true
         binding.getVariable('env').BRANCH_NAME = 'feature/SWEALTH-333-x'
         gateRejected = true
         runPipeline()
-        assertEquals(['secobserveGate', 'helmInstall'], calls.takeRight(2)*.name)
+        assertEquals(['helmInstall', 'secobserveGate'], calls.takeRight(2)*.name)
         assertJobStatusSuccess()
     }
 

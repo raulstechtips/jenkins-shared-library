@@ -18,7 +18,7 @@ class ConfigValidatorTest {
         Map cfg = ConfigValidator.validate(raw, type)
         Set expected = ['project-name', 'project-description', 'project-namespace',
             'publish-targets', 'test-command', 'helm-overrides', 'argo-deploy-targets', 'secobserve-url',
-            'secobserve-credentials-id', 'security-gate-fail-on-failure',
+            'secobserve-credentials-id', 'security-gate-fail',
             'helm-image-tag-path', 'docker-image', 'pipeline-steps'] as Set
         if (type in ['java', 'python', 'node']) {
             expected.add('build-command')
@@ -105,21 +105,21 @@ class ConfigValidatorTest {
     @Test void gateIsStrictByDefaultAndAllowsAnExplicitAdvisoryOverride() {
         Map project = ['project-name': 'demo']
         Map defaults = ConfigValidator.validate(['project-config': project], 'cluster')
-        assertEquals(true, defaults['security-gate-fail-on-failure'])
+        assertEquals(true, defaults['security-gate-fail'])
         assertEquals('https://sec.prod.raulstechtips.dev', defaults['secobserve-url'])
         assertEquals('jenkins-secobserve', defaults['secobserve-credentials-id'])
 
         Map advisory = ConfigValidator.validate(['project-config': project + [
-            'security-gate-fail-on-failure': false,
+            'security-gate-fail': false,
             'secobserve-url': 'https://security.example.test',
             'secobserve-credentials-id': 'custom-security'
         ]], 'cluster')
-        assertEquals(false, advisory['security-gate-fail-on-failure'])
+        assertEquals(false, advisory['security-gate-fail'])
         assertEquals('https://security.example.test', advisory['secobserve-url'])
         assertEquals('custom-security', advisory['secobserve-credentials-id'])
         assertThrows(IllegalArgumentException) {
             ConfigValidator.validate(['project-config': project + [
-                'security-gate-fail-on-failure': 'false'
+                'security-gate-fail': 'false'
             ]], 'cluster')
         }
     }
@@ -276,7 +276,7 @@ class ConfigValidatorTest {
         assertNull(cfg['build-command'])
         assertEquals([], cfg['helm-overrides'])
         assertEquals([], cfg['argo-deploy-targets'])
-        assertEquals(true, cfg['security-gate-fail-on-failure'])
+        assertEquals(true, cfg['security-gate-fail'])
         assertEquals('https://sec.prod.raulstechtips.dev', cfg['secobserve-url'])
         assertEquals('jenkins-secobserve', cfg['secobserve-credentials-id'])
         assertEquals('', cfg['helm-image-tag-path'])

@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Run feature-branch Helm installs before the SecObserve gate. Keep chart version updates, release publication and Argo deployment after the gate. Rename `security-gate-fail-on-failure` to `security-gate-fail`, with the default still `true` ([DEVSECOPS-218](https://raulstechtips.atlassian.net/browse/DEVSECOPS-218)).
+
 - Move OpenGrep, image vulnerability and chart configuration scans after artifact publication. Keep the secret scan as a separate early stage and remove Dockerfile scanning. Use a SecObserve product and branch gate instead of local severity lists; failed gates block by default, with a repository option for a stage-only warning. Include internal chart images and skip only images already scanned ([DEVSECOPS-218](https://raulstechtips.atlassian.net/browse/DEVSECOPS-218)).
 
 - Run the Kaniko image build stages (`builder`, `builder-medium`, `builder-large`) in the `jenkins-builds` namespace with `namespace 'jenkins-builds'`. Kaniko runs as root, and the `jenkins` chart moves image builds there so the `jenkins` namespace can enforce Pod Security `restricted`. The Kubernetes plugin does not take the namespace from the `inheritFrom` template ([DEVSECOPS-235](https://raulstechtips.atlassian.net/browse/DEVSECOPS-235)).

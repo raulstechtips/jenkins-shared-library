@@ -11,7 +11,7 @@ class TrivySecretScanTest extends TrivyTestSupport {
     @ValueSource(booleans = [false, true])
     void secretsAlwaysFailRegardlessOfGateMode(boolean strict) {
         reportFixture = 'trivy-secret'
-        cfg['security-gate-fail-on-failure'] = strict
+        cfg['security-gate-fail'] = strict
         def failure = assertThrows(IllegalStateException) {
             loadScript('vars/trivySecretScan.groovy').call(cfg)
         }

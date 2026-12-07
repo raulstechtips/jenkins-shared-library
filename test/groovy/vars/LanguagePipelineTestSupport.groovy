@@ -94,7 +94,7 @@ abstract class LanguagePipelineTestSupport extends DeclarativePipelineTest {
         helper.registerAllowedMethod('secobserveGate', [Map], { Map cfg ->
             assertFalse(cfg.securityReports.empty)
             record('secobserveGate', cfg)
-            if (gateRejected && cfg['security-gate-fail-on-failure']) {
+            if (gateRejected && cfg['security-gate-fail']) {
                 binding.getVariable('currentBuild').result = 'FAILURE'
                 throw new IllegalArgumentException('SecObserve rejected the reports.')
             }

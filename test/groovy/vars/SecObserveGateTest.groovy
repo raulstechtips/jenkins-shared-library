@@ -97,7 +97,7 @@ class SecObserveGateTest extends SecObserveGateTestSupport {
     @ParameterizedTest
     @ValueSource(ints = [400, 401, 403, 409, 500])
     void arbitraryCreationFailuresNeverRetryLookup(int status) {
-        cfg['security-gate-fail-on-failure'] = false
+        cfg['security-gate-fail'] = false
         reply(page([]))
         reply([detail: 'creation failed'], status)
 
@@ -110,7 +110,7 @@ class SecObserveGateTest extends SecObserveGateTestSupport {
     @ParameterizedTest
     @ValueSource(booleans = [true, false])
     void onlyValidFalseGateCanUseStageOnlyUnstable(boolean strict) {
-        cfg['security-gate-fail-on-failure'] = strict
+        cfg['security-gate-fail'] = strict
         product()
         imported()
         gate(false)
@@ -128,7 +128,7 @@ class SecObserveGateTest extends SecObserveGateTestSupport {
     @ParameterizedTest
     @ValueSource(strings = ['null', '"false"', '{}', '[]'])
     void disabledOrMalformedGateFailsEvenInAdvisoryMode(String passed) {
-        cfg['security-gate-fail-on-failure'] = false
+        cfg['security-gate-fail'] = false
         product()
         imported()
         raw('{"count":1,"next":null,"results":[{"id":12,"name":"branch:feature/api","product":7,"security_gate_passed":' +
@@ -141,7 +141,7 @@ class SecObserveGateTest extends SecObserveGateTestSupport {
 
     @Test
     void missingBranchNeverReadsDefaultProductGate() {
-        cfg['security-gate-fail-on-failure'] = false
+        cfg['security-gate-fail'] = false
         product()
         imported()
         reply(page([[id: 12, name: 'branch:main', product: 7, security_gate_passed: true]]))
@@ -156,7 +156,7 @@ class SecObserveGateTest extends SecObserveGateTestSupport {
     @ValueSource(strings = ['', 'not json', '{}', '[]', '{"observations_new":0}',
         '{"observations_new":-1,"observations_updated":0,"observations_resolved":0}'])
     void invalidImportStopsBeforeGateInAdvisoryMode(String body) {
-        cfg['security-gate-fail-on-failure'] = false
+        cfg['security-gate-fail'] = false
         product()
         raw(body)
 
@@ -168,7 +168,7 @@ class SecObserveGateTest extends SecObserveGateTestSupport {
 
     @Test
     void laterImportFailureStopsBeforeGateEvenAfterFirstSucceeded() {
-        cfg['security-gate-fail-on-failure'] = false
+        cfg['security-gate-fail'] = false
         cfg.securityReports.add([path: 'scan.json', service: 'second-scanner'])
         product()
         imported()
@@ -202,7 +202,7 @@ class SecObserveGateTest extends SecObserveGateTestSupport {
 
     @Test
     void shellFailurePropagatesWithoutAdvisoryCatch() {
-        cfg['security-gate-fail-on-failure'] = false
+        cfg['security-gate-fail'] = false
         shellFailure = 28
 
         assertThrows(IllegalStateException) { runGate() }
