@@ -110,6 +110,7 @@ class InfisicalConfigurablePipelineTest extends DeclarativePipelineTest {
         assertEquals(['tools', 'trivy'], pod.spec.containers*.name)
         def builder = pipeline.stages['Build image']
         assertEquals('builder-large', builder.agent.kubernetes.inheritFrom)
+        assertEquals('jenkins-builds', builder.agent.kubernetes.namespace)
         assertNull(builder.agent.kubernetes.yaml)
         assertEquals(Boolean.TRUE, builder.when.beforeAgent)
     }

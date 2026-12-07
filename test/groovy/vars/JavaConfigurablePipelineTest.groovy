@@ -520,6 +520,8 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
         assertNull(agent.defaultContainer)
         Map pod = new Yaml().load(agent.yaml)
         assertEquals(['tools', 'trivy', 'jdk'], pod.spec.containers*.name)
+        assertEquals('jenkins-builds', pipeline.stages['Build image'].agent.kubernetes.namespace)
+        assertNull(pipeline.stages['Helm install'].agent.kubernetes.namespace)
         ['Build image': 'builder-medium', 'Helm install': 'deployer', 'Helm clean install': 'deployer'].each {
             String name, String parent ->
             assertEquals(parent, pipeline.stages[name].agent.kubernetes.inheritFrom)
