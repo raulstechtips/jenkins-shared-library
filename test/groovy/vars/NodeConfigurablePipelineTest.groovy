@@ -16,9 +16,10 @@ class NodeConfigurablePipelineTest extends LanguagePipelineTestSupport {
         chartPresent = true
         runPipeline()
 
-        assertEquals(['Checkout', 'Render', 'Trivy scan', 'Opengrep scan', 'Build', 'Unit test',
-            'Helm test', 'Prepare image context', 'Build image', 'Trivy image scan',
-            'Package and upload chart', 'Trivy chart scan', 'Update chart version'], leafStages())
+        assertEquals(['Checkout', 'Render', 'Trivy secret scan', 'Build', 'Unit test',
+            'Helm test', 'Prepare image context', 'Build image', 'Package and upload chart',
+            'Opengrep scan', 'Trivy image scan', 'Trivy chart scan', 'SecObserve security gate',
+            'Update chart version'], leafStages())
         assertEquals('node', observedConfig.type)
         assertEquals('pnpm install --frozen-lockfile --ignore-scripts && pnpm build', observedConfig['build-command'])
         assertEquals('node', callNamed('runBuildCommand').argument)
@@ -39,6 +40,31 @@ class NodeConfigurablePipelineTest extends LanguagePipelineTestSupport {
         assertEquals('helmInstall', calls.last().name)
         assertEquals('Helm install', calls.last().stage)
         assertNull(callNamed('updateChartVersion'))
+        assertJobStatusSuccess()
+    }
+
+    @Test
+    void strictSecurityGatePreventsBranchInstall() {
+        configText = fixture('serenewealth-front-end')
+        chartPresent = true
+        binding.getVariable('env').BRANCH_NAME = 'feature/SWEALTH-333-x'
+        gateRejected = true
+        assertThrows(IllegalArgumentException) { runPipeline() }
+        assertNotNull(callNamed('helmPackageUpload'))
+        assertEquals('secobserveGate', calls.last().name)
+        assertNull(callNamed('helmInstall'))
+        assertJobStatusFailure()
+    }
+
+    @Test
+    void advisorySecurityGateAllowsBranchInstall() {
+        configText = fixture('serenewealth-front-end').replace('  pipeline-steps:',
+            '  security-gate-fail-on-failure: false\n  pipeline-steps:')
+        chartPresent = true
+        binding.getVariable('env').BRANCH_NAME = 'feature/SWEALTH-333-x'
+        gateRejected = true
+        runPipeline()
+        assertEquals(['secobserveGate', 'helmInstall'], calls.takeRight(2)*.name)
         assertJobStatusSuccess()
     }
 

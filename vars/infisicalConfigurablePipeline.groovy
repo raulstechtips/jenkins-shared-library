@@ -5,9 +5,9 @@ import dev.raulstechtips.jenkins.helpers.RegistryCatalog
  * Runs the image build for the Infisical fork on release/vX.Y.Z branches.
  *
  * It loads project-pipeline-config.yaml with the cluster shape and runs: checkout and version,
- * the apt unpin of the image Dockerfile (the infisical CLI pin stays), the Trivy Dockerfile scan,
- * the image build on the builder agent, and the Trivy image scan. The scans run when trivy-scan
- * is true and fail only on the severities in trivy-fail-on. The image build runs when
+ * the apt unpin of the image Dockerfile (the infisical CLI pin stays), the Trivy secret scan,
+ * the image build on the builder agent, optional opengrep scan, Trivy image scan and SecObserve
+ * security gate. The Trivy scans run when trivy-scan is true. The image build runs when
  * build-docker-image is true. There are no unit tests, Helm steps or deploys.
  *
  * The version is TAG-release-HEAD7-BUILD, from the branch name, the head commit and the build
@@ -21,6 +21,7 @@ import dev.raulstechtips.jenkins.helpers.RegistryCatalog
 def call() {
     def cfg = loadProjectConfig(type: 'cluster')
     cfg.podYaml = agentPodYaml(cfg)
+    cfg.securityReports = []
     // There is no chart, so the image scan has no third-party images to find.
     cfg.upstreamImages = []
 
@@ -67,12 +68,12 @@ def call() {
                             unpinAptPackages(cfg, ['infisical'])
                         }
                     }
-                    stage('Trivy Dockerfile scan') {
+                    stage('Trivy secret scan') {
                         when {
                             expression { cfg['pipeline-steps']['trivy-scan'] }
                         }
                         steps {
-                            trivyDockerfileScan(cfg)
+                            trivySecretScan(cfg)
                         }
                     }
                     stage('Prepare image context') {
@@ -103,6 +104,14 @@ def call() {
                             }
                         }
                     }
+                    stage('Opengrep scan') {
+                        when {
+                            expression { cfg['pipeline-steps']['opengrep-scan'] }
+                        }
+                        steps {
+                            opengrepScan(cfg)
+                        }
+                    }
                     stage('Trivy image scan') {
                         when {
                             expression { cfg['pipeline-steps']['trivy-scan'] && cfg.digest }
@@ -114,6 +123,14 @@ def call() {
                                 trivyImageScan(cfg, target['image-prefix'] + '/' + cfg['docker-image'].name +
                                     ':' + cfg.version + '@' + cfg.digest)
                             }
+                        }
+                    }
+                    stage('SecObserve security gate') {
+                        when {
+                            expression { cfg.securityReports }
+                        }
+                        steps {
+                            secobserveGate(cfg)
                         }
                     }
                 }

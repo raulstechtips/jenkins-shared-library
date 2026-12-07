@@ -1,6 +1,6 @@
 import com.cloudbees.groovy.cps.NonCPS
-import dev.raulstechtips.jenkins.helpers.FindingsEvaluator
 import dev.raulstechtips.jenkins.helpers.ShellQuote
+import groovy.json.JsonSlurperClassic
 
 /**
  * Runs an opengrep scan with the pinned rules for each language found in the repo.
@@ -9,14 +9,14 @@ import dev.raulstechtips.jenkins.helpers.ShellQuote
  * match a file outside .git, .pipeline and chart templates. When none match, it logs that and
  * returns. In the tools container it downloads the pinned opengrep binary, checks its SHA-256, and
  * fetches the rules repo at the pinned commit. In the shell container it scans the repo, excluding
- * charts and .pipeline, into .pipeline/reports/opengrep.json. The scan runs with HOME set to
+ * charts and .pipeline, into .pipeline/reports/opengrep.sarif. The scan runs with HOME set to
  * .pipeline/home, because the binary unpacks itself into $HOME/.cache and the shell image has no
- * writable home for the agent user. It logs the ERROR, WARNING and INFO
- * counts. When opengrep-fail-on is empty it only logs a warning.
+ * writable home for the agent user. It registers native SARIF for SecObserve.
+ * Strict mode fails on scanner errors, not findings.
  *
- * @param cfg the loaded config. Reads opengrep-fail-on.
+ * @param cfg the loaded config with securityReports initialized by the pipeline
  * @throws error (fails the build) when a resource is malformed, the download or checksum fails, the
- *     scan fails, or a finding matches opengrep-fail-on
+ *     scan fails
  */
 def call(Map cfg) {
     Map rules = readYaml(text: libraryResource('dev/raulstechtips/jenkins/opengrep-rules.yaml'))
@@ -58,19 +58,32 @@ def call(Map cfg) {
         sh('set -eu\n' +
             'mkdir -p .pipeline/home\n' +
             'HOME="$PWD/.pipeline/home" ' + ShellQuote.quote(bin) + ' scan' + configs +
-            ' --json --output .pipeline/reports/opengrep.json --exclude charts --exclude .pipeline .\n')
+            ' --strict --no-error --sarif --output .pipeline/reports/opengrep.sarif' +
+            ' --exclude charts --exclude .pipeline .\n' +
+            'test -s .pipeline/reports/opengrep.sarif\n')
     }
 
-    List failOn = cfg['opengrep-fail-on'] as List
-    Map result = new FindingsEvaluator().evaluateOpengrep(readFile('.pipeline/reports/opengrep.json'), failOn)
-    Map counts = (Map) result.get('counts')
-    for (String severity : ['ERROR', 'WARNING', 'INFO']) {
-        echo "opengrep ${severity} findings: ${counts.get(severity)}".toString()
+    validateReport(readFile('.pipeline/reports/opengrep.sarif'))
+    cfg.securityReports.add([path: '.pipeline/reports/opengrep.sarif', service: 'opengrep:source'])
+}
+
+@NonCPS
+private void validateReport(String text) {
+    Object report = new JsonSlurperClassic().parseText(text)
+    if (!(report instanceof Map) || report.version != '2.1.0' ||
+        !report.get('$schema', '').toString().toLowerCase().contains('sarif') ||
+        !(report.runs instanceof List) || report.runs.isEmpty()) {
+        throw new IllegalArgumentException('opengrep did not produce a SARIF 2.1.0 report')
     }
-    if (failOn == null || failOn.isEmpty()) {
-        echo '[WARNING] opengrep-fail-on is empty; findings are reported but do not fail the build'
-    } else if (result.get('fail')) {
-        error("opengrep findings match opengrep-fail-on ${failOn}: ERROR=${counts.get('ERROR')} WARNING=${counts.get('WARNING')}".toString())
+    report.runs.each { run ->
+        if (!run.tool?.driver?.name) {
+            throw new IllegalArgumentException('opengrep SARIF report has no scanner name')
+        }
+        run.invocations?.each { invocation ->
+            if (invocation.executionSuccessful == false || invocation.toolExecutionNotifications) {
+                throw new IllegalArgumentException('opengrep reported scanner errors in SARIF')
+            }
+        }
     }
 }
 

@@ -3,6 +3,8 @@ package vars
 import com.lesfurets.jenkins.unit.BasePipelineTest
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.yaml.snakeyaml.Yaml
 
 import java.util.regex.Pattern
@@ -12,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.*
 class OpengrepScanTest extends BasePipelineTest {
     private static final String RULES_PATH = 'dev/raulstechtips/jenkins/opengrep-rules.yaml'
     private static final String TOOLS_PATH = 'dev/raulstechtips/jenkins/tools.yaml'
-    private static final String REPORT = '.pipeline/reports/opengrep.json'
+    private static final String REPORT = '.pipeline/reports/opengrep.sarif'
 
     private List<String> files
     private List<Map> findFilesCalls
@@ -23,6 +25,8 @@ class OpengrepScanTest extends BasePipelineTest {
     private String rulesText
     private String toolsText
     private String reportText
+    private Map cfg
+    private boolean scannerFailure
 
     @Override
     @BeforeEach
@@ -36,7 +40,22 @@ class OpengrepScanTest extends BasePipelineTest {
         currentContainer = null
         rulesText = new File('resources/' + RULES_PATH).text
         toolsText = new File('resources/' + TOOLS_PATH).text
-        reportText = new File('test/resources/fixtures/scan/opengrep.json').text
+        // Native SARIF fields used by SecObserve v1.68's generic SARIF parser.
+        reportText = '''{
+          "$schema":"https://json.schemastore.org/sarif-2.1.0.json","version":"2.1.0",
+          "runs":[{
+            "tool":{"driver":{"name":"Opengrep OSS","semanticVersion":"1.32.0","rules":[{
+              "id":"bash.demo","name":"bash.demo","defaultConfiguration":{"level":"warning"},
+              "shortDescription":{"text":"Example rule"},"properties":{"tags":["CWE-78"]}
+            }]}},
+            "invocations":[{"executionSuccessful":true,"toolExecutionNotifications":[]}],
+            "results":[{"ruleId":"bash.demo","message":{"text":"Example finding"},
+              "locations":[{"physicalLocation":{"artifactLocation":{"uri":"a.sh"},
+                "region":{"startLine":1,"endLine":1}}}]}]
+          }]
+        }'''
+        cfg = [securityReports: []]
+        scannerFailure = false
 
         helper.registerAllowedMethod('libraryResource', [String]) { String path ->
             libraryResources << path
@@ -70,6 +89,9 @@ class OpengrepScanTest extends BasePipelineTest {
         }
         helper.registerAllowedMethod('sh', [String]) { String script ->
             shCalls << [container: currentContainer, script: script]
+            if (scannerFailure && currentContainer == 'shell') {
+                throw new IllegalStateException('scanner unavailable')
+            }
             0
         }
         helper.registerAllowedMethod('readFile', [String]) { String path ->
@@ -108,7 +130,8 @@ class OpengrepScanTest extends BasePipelineTest {
     }
 
     private def scan(List failOn = []) {
-        loadScript('vars/opengrepScan.groovy').call(['opengrep-fail-on': failOn])
+        cfg['opengrep-fail-on'] = failOn
+        loadScript('vars/opengrepScan.groovy').call(cfg)
     }
 
     private List<Map> inContainer(String name) {
@@ -191,6 +214,7 @@ class OpengrepScanTest extends BasePipelineTest {
 
         assertTrue(shCalls.isEmpty())
         assertTrue(readFiles.isEmpty())
+        assertTrue(cfg.securityReports.empty)
         assertTrue(echoes().any { it.toLowerCase().contains('no ') && it.toLowerCase().contains('language') },
             'a log line explaining the skip is expected: ' + echoes())
         assertNull(result)
@@ -227,7 +251,7 @@ class OpengrepScanTest extends BasePipelineTest {
         scan()
 
         assertTrue(scanCommand().contains("'.pipeline/bin/opengrep' scan --config '.pipeline/opengrep-rules/bash' " +
-            '--json --output .pipeline/reports/opengrep.json --exclude charts --exclude .pipeline .'), scanCommand())
+            '--strict --no-error --sarif --output .pipeline/reports/opengrep.sarif --exclude charts --exclude .pipeline .'), scanCommand())
         assertTrue(scanCommand().contains('mkdir -p .pipeline/home\nHOME="$PWD/.pipeline/home" \'.pipeline/bin/opengrep\' scan'),
             'the scan needs a writable HOME for the self-unpacking binary: ' + scanCommand())
         assertTrue(inContainer('tools').every { !it.script.contains('opengrep scan') })
@@ -247,67 +271,57 @@ class OpengrepScanTest extends BasePipelineTest {
         configs.each { assertTrue(it.startsWith('.pipeline/opengrep-rules/'), it) }
     }
 
-    @Test
-    void emptyFailOnOnlyWarnsAboutFixtureFinding() {
+    @ParameterizedTest
+    @ValueSource(strings = ['ERROR', 'WARNING', 'INFO'])
+    void registersCompatibleSarifWithoutLocalFindingGate(String severity) {
         files = ['a.sh']
 
-        scan([])
+        scan([severity])
 
         assertEquals([REPORT], readFiles)
-        assertTrue(echoes().any { it.contains('WARNING') }, echoes().toString())
+        assertEquals([[path: REPORT, service: 'opengrep:source']], cfg.securityReports)
+        assertTrue(scanCommand().contains('--strict --no-error'))
     }
 
     @Test
-    void failOnWarningFailsOnFixture() {
+    void operationalShellErrorsFailWithoutRegisteringReport() {
         files = ['a.sh']
+        scannerFailure = true
 
-        def failure = assertThrows(IllegalArgumentException) { scan(['WARNING']) }
+        assertThrows(IllegalStateException) { scan() }
 
-        assertTrue(failure.message.contains('WARNING'), failure.message)
+        assertTrue(cfg.securityReports.empty)
+        assertTrue(readFiles.empty)
     }
 
     @Test
-    void failOnErrorPassesWhenFixtureHasOnlyWarning() {
+    void sarifScannerErrorsFailEvenIfProcessReturnsSuccess() {
         files = ['a.sh']
+        reportText = reportText.replace('"executionSuccessful":true', '"executionSuccessful":false')
 
-        scan(['ERROR'])
+        assertThrows(IllegalArgumentException) { scan() }
 
-        assertTrue(echoes().any { it.contains('WARNING') })
+        assertTrue(cfg.securityReports.empty)
     }
 
     @Test
-    void failOnErrorFailsWhenReportHasAnErrorFinding() {
+    void sarifOperationalNotificationsFailEvenIfExecutionClaimsSuccess() {
         files = ['a.sh']
-        reportText = '{"results":[{"check_id":"rules.bash.demo","path":"a.sh","extra":{"severity":"ERROR"}}]}'
+        reportText = reportText.replace('"toolExecutionNotifications":[]',
+            '"toolExecutionNotifications":[{"level":"error","message":{"text":"parse failed"}}]')
 
-        def failure = assertThrows(IllegalArgumentException) { scan(['ERROR']) }
+        assertThrows(IllegalArgumentException) { scan() }
 
-        assertTrue(failure.message.contains('ERROR'), failure.message)
+        assertTrue(cfg.securityReports.empty)
     }
 
     @Test
-    void nonMatchingFailListDoesNotFailOnErrorFinding() {
+    void emptyFindingsStillRegisterReportToResolveStaleObservations() {
         files = ['a.sh']
-        reportText = '{"results":[{"check_id":"rules.bash.demo","path":"a.sh","extra":{"severity":"ERROR"}}]}'
-
-        scan(['WARNING'])
-
-        assertTrue(echoes().any { it.contains('ERROR') })
-    }
-
-    @Test
-    void logsOneSummaryLinePerSeverity() {
-        files = ['a.sh']
-
-        scan(['ERROR'])
-
-        Map expected = [ERROR: '0', WARNING: '1', INFO: '0']
-        expected.each { String severity, String count ->
-            List<String> lines = echoes().findAll { it.startsWith('opengrep ' + severity + ' findings:') }
-            assertEquals(1, lines.size(), severity + ' lines: ' + echoes())
-            assertTrue(lines[0].endsWith(': ' + count), lines[0])
-        }
-        assertFalse(echoes().any { it.contains('ERROR') && it.contains('WARNING') && it.contains('INFO') }, echoes().toString())
+        reportText = '{"$schema":"https://json.schemastore.org/sarif-2.1.0.json","version":"2.1.0",' +
+            '"runs":[{"tool":{"driver":{"name":"Opengrep OSS","rules":[]}},"results":[]}]}'
+        scan()
+        assertEquals([[path: REPORT, service: 'opengrep:source']], cfg.securityReports)
     }
 
     @Test
@@ -317,7 +331,16 @@ class OpengrepScanTest extends BasePipelineTest {
 
         assertThrows(IllegalArgumentException) { scan(['ERROR']) }
 
-        assertFalse(echoes().any { it.toLowerCase().contains('no findings') })
+        assertTrue(cfg.securityReports.empty)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ['{}', '{"results":[]}', '{"$schema":"sarif","version":"2.1.0","runs":[]}'])
+    void incompatibleReportsCannotBeRegistered(String text) {
+        files = ['a.sh']
+        reportText = text
+        assertThrows(IllegalArgumentException) { scan() }
+        assertTrue(cfg.securityReports.empty)
     }
 
     @Test
@@ -351,7 +374,7 @@ class OpengrepScanTest extends BasePipelineTest {
 
         scan()
 
-        assertTrue(scanCommand().contains("--config '.pipeline/opengrep-rules/x y;\$(id)'\\''' --json"), scanCommand())
+        assertTrue(scanCommand().contains("--config '.pipeline/opengrep-rules/x y;\$(id)'\\''' --strict"), scanCommand())
     }
 
     @Test

@@ -9,9 +9,8 @@ import dev.raulstechtips.jenkins.helpers.RegistryCatalog
  * each charts/ci/NAME-values.yaml file. It then runs trivyConfigScan on each render.
  *
  * @param cfg the loaded config. Reads publish-targets, project-name, project-namespace, version and
- *     trivy-fail-on.
- * @throws error (fails the build) when the pull or a render fails, or a finding matches
- *     trivy-fail-on
+ *     securityReports.
+ * @throws error (fails the build) when the pull, a render or a scanner fails
  * @throws IllegalArgumentException when the first publish target is not in registries.yaml
  */
 def call(Map cfg) {

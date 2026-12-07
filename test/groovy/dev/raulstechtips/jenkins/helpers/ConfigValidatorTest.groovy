@@ -17,8 +17,9 @@ class ConfigValidatorTest {
         Object raw = fixture(name)
         Map cfg = ConfigValidator.validate(raw, type)
         Set expected = ['project-name', 'project-description', 'project-namespace',
-            'publish-targets', 'test-command', 'helm-overrides', 'argo-deploy-targets', 'trivy-fail-on',
-            'opengrep-fail-on', 'helm-image-tag-path', 'docker-image', 'pipeline-steps'] as Set
+            'publish-targets', 'test-command', 'helm-overrides', 'argo-deploy-targets', 'secobserve-url',
+            'secobserve-credentials-id', 'security-gate-fail-on-failure',
+            'helm-image-tag-path', 'docker-image', 'pipeline-steps'] as Set
         if (type in ['java', 'python', 'node']) {
             expected.add('build-command')
         }
@@ -77,7 +78,7 @@ class ConfigValidatorTest {
     @Test void tagPathNeedsImageBuild() { invalid('tag-without-image', 'project-config.helm-image-tag-path') }
     @Test void targetsMustBeUnique() { invalid('duplicate-targets', 'project-config.publish-targets') }
     @Test void chartPublishNeedsTargets() { invalid('chart-without-targets', 'project-config.publish-targets') }
-    @Test void trivySeverityMustBeKnown() { invalid('trivy-severity', 'project-config.trivy-fail-on') }
+    @Test void rejectsRemovedTrivySeverityPolicy() { invalid('trivy-severity', 'project-config.trivy-fail-on') }
     @Test void collectsEveryErrorOnSeparateLines() {
         String message = invalid('two-errors', 'project-config.project-name')
         assertTrue(message.contains('project-config.pipeline-steps.helm-test'), message)
@@ -99,7 +100,29 @@ class ConfigValidatorTest {
     @Test void cleanInstallNeedsNamespace() { invalid('clean-without-namespace', 'project-config.project-namespace') }
     @Test void javaBuildNeedsCommand() { invalid('build-without-command', 'project-config.build-command', 'java') }
     @Test void clusterRejectsBuildCommand() { invalid('cluster-build-command', 'project-config.build-command') }
-    @Test void opengrepSeverityMustBeKnown() { invalid('opengrep-severity', 'project-config.opengrep-fail-on') }
+    @Test void rejectsRemovedOpengrepSeverityPolicy() { invalid('opengrep-severity', 'project-config.opengrep-fail-on') }
+
+    @Test void gateIsStrictByDefaultAndAllowsAnExplicitAdvisoryOverride() {
+        Map project = ['project-name': 'demo']
+        Map defaults = ConfigValidator.validate(['project-config': project], 'cluster')
+        assertEquals(true, defaults['security-gate-fail-on-failure'])
+        assertEquals('https://sec.prod.raulstechtips.dev', defaults['secobserve-url'])
+        assertEquals('jenkins-secobserve', defaults['secobserve-credentials-id'])
+
+        Map advisory = ConfigValidator.validate(['project-config': project + [
+            'security-gate-fail-on-failure': false,
+            'secobserve-url': 'https://security.example.test',
+            'secobserve-credentials-id': 'custom-security'
+        ]], 'cluster')
+        assertEquals(false, advisory['security-gate-fail-on-failure'])
+        assertEquals('https://security.example.test', advisory['secobserve-url'])
+        assertEquals('custom-security', advisory['secobserve-credentials-id'])
+        assertThrows(IllegalArgumentException) {
+            ConfigValidator.validate(['project-config': project + [
+                'security-gate-fail-on-failure': 'false'
+            ]], 'cluster')
+        }
+    }
     @Test void enabledImageNameMustMatchPattern() { invalid('invalid-image-name', 'project-config.docker-image.name') }
     @Test void disabledImageNameDoesNotApplyPattern() {
         Map cfg = ConfigValidator.validate(['project-config': ['project-name': 'demo',
@@ -179,7 +202,7 @@ class ConfigValidatorTest {
         }
     }
     @Test void listEnumsRejectNonStringItems() {
-        ['publish-targets', 'trivy-fail-on', 'opengrep-fail-on'].each { String key ->
+        ['publish-targets'].each { String key ->
             def ex = assertThrows(IllegalArgumentException) {
                 ConfigValidator.validate(['project-config': ['project-name': 'demo', (key): [true]]], 'cluster')
             }
@@ -192,8 +215,6 @@ class ConfigValidatorTest {
             'project-name': 'a',
             'project-namespace': 'ns-1',
             'publish-targets': ['ghcr', 'harbor'],
-            'trivy-fail-on': ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'],
-            'opengrep-fail-on': ['ERROR', 'WARNING', 'INFO'],
             'helm-overrides': ['overrides.yaml', 'ci/all-on-values.yaml'],
             'test-command': './test.sh',
             'build-command': './build.sh',
@@ -255,8 +276,9 @@ class ConfigValidatorTest {
         assertNull(cfg['build-command'])
         assertEquals([], cfg['helm-overrides'])
         assertEquals([], cfg['argo-deploy-targets'])
-        assertEquals([], cfg['trivy-fail-on'])
-        assertEquals([], cfg['opengrep-fail-on'])
+        assertEquals(true, cfg['security-gate-fail-on-failure'])
+        assertEquals('https://sec.prod.raulstechtips.dev', cfg['secobserve-url'])
+        assertEquals('jenkins-secobserve', cfg['secobserve-credentials-id'])
         assertEquals('', cfg['helm-image-tag-path'])
         assertEquals([name: 'demo', dockerfile: 'Dockerfile', context: 'image', 'build-args': []], cfg['docker-image'])
         assertEquals(false, cfg['pipeline-steps'].build)

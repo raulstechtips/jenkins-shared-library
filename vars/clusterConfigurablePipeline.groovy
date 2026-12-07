@@ -7,8 +7,8 @@ import dev.raulstechtips.jenkins.helpers.RegistryCatalog
  *
  * It loads project-pipeline-config.yaml as type cluster, builds the agent pod with agentPodYaml,
  * and runs the stages that pipeline-steps turns on: checkout and version, chart render, the Trivy
- * secret, Trivy Dockerfile and opengrep scans in parallel, Helm test, unit test, prepared image
- * context transfer, image build, Trivy image scan, chart package and upload, Trivy chart scan,
+ * secret scan, Helm test, unit test, prepared image context transfer, image build, chart package
+ * and upload, opengrep scan, Trivy image scan, Trivy chart scan, SecObserve security gate,
  * Helm clean install or Helm install, chart version update, release publication, and Argo deploy. Most stages run on the generic agent merged with the library pod. Image
  * build runs on the builder agent and the Helm installs on the deployer agent. Unit test runs
  * test-command in the shell container. The Helm installs never run on main or in a release run, and
@@ -27,6 +27,7 @@ import dev.raulstechtips.jenkins.helpers.RegistryCatalog
 def call() {
     def cfg = loadProjectConfig(type: 'cluster')
     cfg.podYaml = agentPodYaml(cfg)
+    cfg.securityReports = []
     cfg.releaseVersion = params.RELEASE_VERSION ?: ''
     if (cfg.releaseVersion && (env.BRANCH_NAME != 'main' || env.CHANGE_ID)) {
         error('RELEASE_VERSION is only allowed on the main job.')
@@ -74,11 +75,10 @@ def call() {
                                     }
                                 }
                                 echo "Steps for this build (${cfg.buildKind}): " + PipelineSteps.plan(cfg, [
-                                    'render', 'early-checks', 'trivy-secret-scan',
-                                    'trivy-dockerfile-scan', 'opengrep-scan', 'helm-test',
-                                    'unit-test', 'build-docker-image', 'trivy-image-scan',
-                                    'helm-package-upload', 'trivy-chart-scan', 'helm-clean-install',
-                                    'helm-install', 'release', 'argo-deploy'
+                                    'render', 'trivy-secret-scan', 'helm-test',
+                                    'unit-test', 'build-docker-image', 'helm-package-upload',
+                                    'opengrep-scan', 'trivy-image-scan', 'trivy-chart-scan',
+                                    'helm-clean-install', 'helm-install', 'release', 'argo-deploy'
                                 ]).join(', ')
                                 if (!cfg.skipAll) {
                                     cfg.version = computeVersion(cfg)
@@ -103,35 +103,12 @@ def call() {
                             }
                         }
                     }
-                    stage('Early checks') {
+                    stage('Trivy secret scan') {
                         when {
-                            expression { PipelineSteps.shouldRun(cfg, 'early-checks') }
+                            expression { PipelineSteps.shouldRun(cfg, 'trivy-secret-scan') }
                         }
-                        parallel {
-                            stage('Trivy secret scan') {
-                                when {
-                                    expression { PipelineSteps.shouldRun(cfg, 'trivy-secret-scan') }
-                                }
-                                steps {
-                                    trivySecretScan(cfg)
-                                }
-                            }
-                            stage('Trivy Dockerfile scan') {
-                                when {
-                                    expression { PipelineSteps.shouldRun(cfg, 'trivy-dockerfile-scan') }
-                                }
-                                steps {
-                                    trivyDockerfileScan(cfg)
-                                }
-                            }
-                            stage('Opengrep scan') {
-                                when {
-                                    expression { PipelineSteps.shouldRun(cfg, 'opengrep-scan') }
-                                }
-                                steps {
-                                    opengrepScan(cfg)
-                                }
-                            }
+                        steps {
+                            trivySecretScan(cfg)
                         }
                     }
                     stage('Helm test') {
@@ -177,6 +154,28 @@ def call() {
                             }
                         }
                     }
+                    stage('Package and upload chart') {
+                        when {
+                            expression { PipelineSteps.shouldRun(cfg, 'helm-package-upload') }
+                        }
+                        steps {
+                            helmPackageUpload(cfg)
+                            script {
+                                if (PipelineSteps.shouldRun(cfg, 'trivy-scan') && cfg['helm-image-tag-path']) {
+                                    renderChart(cfg)
+                                    cfg.upstreamImages = trivyImageScan.upstreamImages(cfg)
+                                }
+                            }
+                        }
+                    }
+                    stage('Opengrep scan') {
+                        when {
+                            expression { PipelineSteps.shouldRun(cfg, 'opengrep-scan') }
+                        }
+                        steps {
+                            opengrepScan(cfg)
+                        }
+                    }
                     stage('Trivy image scan') {
                         when {
                             expression { PipelineSteps.shouldRun(cfg, 'trivy-image-scan') }
@@ -194,20 +193,20 @@ def call() {
                             }
                         }
                     }
-                    stage('Package and upload chart') {
-                        when {
-                            expression { PipelineSteps.shouldRun(cfg, 'helm-package-upload') }
-                        }
-                        steps {
-                            helmPackageUpload(cfg)
-                        }
-                    }
                     stage('Trivy chart scan') {
                         when {
                             expression { PipelineSteps.shouldRun(cfg, 'trivy-chart-scan') }
                         }
                         steps {
                             trivyChartScan(cfg)
+                        }
+                    }
+                    stage('SecObserve security gate') {
+                        when {
+                            expression { !cfg.skipAll && cfg.securityReports }
+                        }
+                        steps {
+                            secobserveGate(cfg)
                         }
                     }
                     stage('Helm clean install') {

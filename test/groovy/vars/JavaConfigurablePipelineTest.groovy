@@ -18,8 +18,12 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
     private boolean chartPresent
     private Map observedConfig
     private List<Map> calls
+    private boolean gateRejected
     private List<Map> archives
     private List<String> events
+    private List<String> publishedImages
+    private boolean renderedAfterPublication
+    private boolean chartPublished
     private List<String> upstreamImages
     private final String digest = 'sha256:' + ('a' * 64)
 
@@ -29,6 +33,7 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
         super.setUp()
         declaration = null
         observedConfig = null
+        gateRejected = false
         configText = fixture('jenkins-shared-library')
         versionFile = '# version=ignored\nversion=0.1.0\nother.version=ignored\n'
         author = 'Raul Chakraborty'
@@ -38,6 +43,9 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
         archives = []
         events = []
         upstreamImages = ['quay.io/example/service:stable']
+        publishedImages = null
+        chartPublished = false
+        renderedAfterPublication = false
         binding.setVariable('env', [BRANCH_NAME: 'main', CHANGE_ID: null,
             CHANGE_BRANCH: null, BUILD_NUMBER: '13'])
         binding.setVariable('params', [RELEASE_VERSION: ''])
@@ -114,11 +122,28 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
         helper.registerAllowedMethod('scmRevision', [], { ->
             [head: 'a1b2c3dabcdef', base: '9f8e7d6abcdef']
         })
-        ['renderChart', 'trivySecretScan', 'trivyDockerfileScan', 'opengrepScan',
+        ['trivySecretScan', 'opengrepScan',
             'helmTest', 'trivyChartScan', 'argoDeploy', 'updateChartVersion',
-            'helmPackageUpload', 'helmInstall', 'helmCleanInstall'].each { String name ->
+            'helmInstall', 'helmCleanInstall'].each { String name ->
             helper.registerAllowedMethod(name, [Map], { Map cfg -> record(name, cfg) })
         }
+        helper.registerAllowedMethod('renderChart', [Map], { Map cfg ->
+            record('renderChart', cfg)
+            renderedAfterPublication = chartPublished
+        })
+        helper.registerAllowedMethod('helmPackageUpload', [Map], { Map cfg ->
+            record('helmPackageUpload', cfg)
+            chartPublished = true
+        })
+        // This boundary stub checks pipeline control flow. Real gate tests check remote outcomes.
+        helper.registerAllowedMethod('secobserveGate', [Map], { Map cfg ->
+            assertFalse(cfg.securityReports.empty)
+            record('secobserveGate', cfg)
+            if (gateRejected && cfg['security-gate-fail-on-failure']) {
+                binding.getVariable('currentBuild').result = 'FAILURE'
+                throw new IllegalArgumentException('SecObserve rejected the reports.')
+            }
+        })
         helper.registerAllowedMethod('buildDockerImage', [Map], { Map cfg ->
             record('buildDockerImage', cfg)
             digest
@@ -136,7 +161,7 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
         binding.setVariable('trivyImageScan', [
             upstreamImages: { Map cfg ->
                 record('upstreamImages', cfg)
-                upstreamImages
+                renderedAfterPublication && publishedImages != null ? publishedImages : upstreamImages
             }
         ])
     }
@@ -145,9 +170,11 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
     void libraryOnMainRunsExactStagesWithRealConfigPodAndVersion() {
         runPipeline()
 
-        assertEquals(['Checkout', 'Trivy scan', 'Opengrep scan', 'Build', 'Unit test'], leafStages())
-        assertEquals(['computeVersion', 'trivySecretScan', 'trivyDockerfileScan',
-            'opengrepScan', 'runBuildCommand', 'runTestCommand'], calls*.name)
+        assertEquals(['Checkout', 'Trivy secret scan', 'Build', 'Unit test', 'Opengrep scan',
+            'SecObserve security gate'], leafStages())
+        assertEquals(['computeVersion', 'trivySecretScan', 'runBuildCommand', 'runTestCommand',
+            'opengrepScan', 'secobserveGate'], calls*.name)
+        assertEquals(2, callNamed('secobserveGate').reportCount)
         assertEquals('java', observedConfig.type)
         assertEquals('jenkins-shared-library', observedConfig['project-name'])
         assertEquals('./gradlew build -x test', observedConfig['build-command'])
@@ -161,8 +188,7 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
         assertEquals(['project-pipeline-config.yaml', 'charts/Chart.yaml',
             'dev/raulstechtips/jenkins/tools.yaml', 'pipeline', 'checkout'], events)
         assertTrue(helper.callStack.any { it.methodName == 'echo' &&
-            it.args[0].toString() == 'Steps for this build (main): early-checks, trivy-scan, ' +
-                'opengrep-scan, build, unit-test' })
+            it.args[0].toString() == 'Steps for this build (main): trivy-secret-scan, build, unit-test, opengrep-scan' })
         assertAgentStructure()
         assertFalse(agentEntries().any { it.contains('builder') || it.contains('deployer') })
         assertArchive()
@@ -315,7 +341,7 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
     void scanFlagsAreIndependentAndDoNotDisableBuildOrUnitTest() {
         configText = configText.replace('trivy-scan: true', 'trivy-scan: false')
         runPipeline()
-        assertEquals(['Checkout', 'Opengrep scan', 'Build', 'Unit test'], leafStages())
+        assertEquals(['Checkout', 'Build', 'Unit test', 'Opengrep scan', 'SecObserve security gate'], leafStages())
         assertFalse(calls*.name.any { it.startsWith('trivy') })
     }
 
@@ -324,7 +350,7 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
         configText = configText.replace('opengrep-scan: true', 'opengrep-scan: false')
             .replace('build: true', 'build: false')
         runPipeline()
-        assertEquals(['Checkout', 'Trivy scan', 'Unit test'], leafStages())
+        assertEquals(['Checkout', 'Trivy secret scan', 'Unit test', 'SecObserve security gate'], leafStages())
         assertFalse(calls*.name.contains('runBuildCommand'))
     }
 
@@ -333,9 +359,10 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
         deliveryConfig()
         featureBranch()
         runPipeline()
-        assertEquals(['Checkout', 'Render', 'Trivy scan', 'Opengrep scan', 'Build', 'Unit test',
-            'Helm test', 'Prepare image context', 'Build image', 'Trivy image scan', 'Package and upload chart',
-            'Trivy chart scan', 'Helm clean install'], leafStages())
+        assertEquals(['Checkout', 'Render', 'Trivy secret scan', 'Build', 'Unit test',
+            'Helm test', 'Prepare image context', 'Build image', 'Package and upload chart',
+            'Opengrep scan', 'Trivy image scan', 'Trivy chart scan', 'SecObserve security gate',
+            'Helm clean install'], leafStages())
         assertEquals(digest, observedConfig.digest)
         assertNull(callNamed('helmPackageUpload').argument)
         assertNull(callNamed('helmCleanInstall').argument)
@@ -442,14 +469,12 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
         runPipeline()
         assertAgentStructure()
         def pipeline = declaration.stages['Pipeline']
-        assertEquals(['Checkout', 'Render', 'Early checks', 'Build', 'Unit test', 'Helm test',
-            'Prepare image context', 'Build image', 'Trivy image scan', 'Package and upload chart', 'Trivy chart scan',
+        assertEquals(['Checkout', 'Render', 'Trivy secret scan', 'Build', 'Unit test', 'Helm test',
+            'Prepare image context', 'Build image', 'Package and upload chart', 'Opengrep scan',
+            'Trivy image scan', 'Trivy chart scan', 'SecObserve security gate',
             'Helm clean install', 'Helm install', 'Update chart version', 'Release', 'Argo deploy'],
             pipeline.stages.keySet() as List)
-        assertEquals(['Trivy scan', 'Opengrep scan'],
-            pipeline.stages['Early checks'].parallel.stages.keySet() as List)
-        assertEquals(['trivySecretScan', 'trivyDockerfileScan'],
-            calls.findAll { it.stage == 'Trivy scan' }*.name)
+        assertEquals(['trivySecretScan'], calls.findAll { it.stage == 'Trivy secret scan' }*.name)
         assertNotNull(pipeline.post.always)
         assertNull(declaration.post)
         assertTrue(helper.callStack.any { it.methodName == 'skipDefaultCheckout' })
@@ -461,13 +486,96 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
         assertNotNull(declaration.params)
     }
 
+    @Test
+    void strictSecurityGatePreventsInstallAfterPublishingBothArtifacts() {
+        deliveryConfig()
+        featureBranch()
+        gateRejected = true
+        assertThrows(IllegalArgumentException) { runPipeline() }
+        assertEquals(4, callNamed('secobserveGate').reportCount)
+        assertNotNull(callNamed('buildDockerImage'))
+        assertNotNull(callNamed('helmPackageUpload'))
+        assertEquals('secobserveGate', calls.last().name)
+        assertNull(callNamed('helmCleanInstall'))
+        assertFalse(agentEntries().any { it.contains('deployer') })
+        assertJobStatusFailure()
+    }
+
+    @Test
+    void strictSecurityGatePreventsVersionUpdateReleaseAndArgo() {
+        for (String version : ['', '1.0.0']) {
+            if (version) {
+                setUp()
+            }
+            deliveryConfig()
+            binding.getVariable('params').RELEASE_VERSION = version
+            gateRejected = true
+            assertThrows(IllegalArgumentException) { runPipeline() }
+            assertNotNull(callNamed('helmPackageUpload'))
+            assertNull(callNamed('updateChartVersion'))
+            assertNull(callNamed('publish'))
+            assertNull(callNamed('argoDeploy'))
+            assertJobStatusFailure()
+        }
+    }
+
+    @Test
+    void advisorySecurityGateAllowsBranchInstall() {
+        deliveryConfig()
+        configText = configText.replace('  pipeline-steps:',
+            '  security-gate-fail-on-failure: false\n  pipeline-steps:')
+        featureBranch()
+        gateRejected = true
+        runPipeline()
+        assertEquals(4, callNamed('secobserveGate').reportCount)
+        assertEquals(['secobserveGate', 'helmCleanInstall'], calls.takeRight(2)*.name)
+        assertJobStatusSuccess()
+    }
+
+    @Test
+    void imageScanUsesPublishedInventoryAndPreservesExplicitOldTagOverride() {
+        deliveryConfig()
+        String ownImage = 'ghcr.io/raulstechtips/jenkins-controller:'
+        upstreamImages = [ownImage + 'old-default', ownImage + 'old-override']
+        publishedImages = [ownImage + 'new-published', ownImage + 'old-override']
+        runPipeline()
+        List<Map> discoveries = calls.findAll { it.name == 'upstreamImages' }
+        assertEquals(['Render', 'Package and upload chart'], discoveries*.stage)
+        assertEquals(['Render', 'Package and upload chart'],
+            calls.findAll { it.name == 'renderChart' }*.stage)
+        assertEquals(publishedImages, callNamed('trivyImageScan').imageInventory)
+        assertFalse(callNamed('trivyImageScan').imageInventory.contains(ownImage + 'old-default'))
+        assertTrue(callNamed('trivyImageScan').imageInventory.contains(ownImage + 'old-override'))
+        assertTrue(calls.indexOf(callNamed('helmPackageUpload')) < calls.indexOf(discoveries.last()))
+        assertTrue(calls.indexOf(discoveries.last()) < calls.indexOf(callNamed('trivyImageScan')))
+        assertJobStatusSuccess()
+    }
+
+    @Test
+    void operationalGateErrorStillStopsAdvisoryDelivery() {
+        deliveryConfig()
+        configText = configText.replace('  pipeline-steps:',
+            '  security-gate-fail-on-failure: false\n  pipeline-steps:')
+        failingStep = 'secobserveGate'
+        assertThrows(IllegalArgumentException) { runPipeline() }
+        assertNotNull(callNamed('helmPackageUpload'))
+        assertNull(callNamed('updateChartVersion'))
+        assertNull(callNamed('publish'))
+        assertNull(callNamed('argoDeploy'))
+        assertJobStatusFailure()
+    }
+
     private void runPipeline() {
         loadScript('vars/javaConfigurablePipeline.groovy').call()
     }
 
     private void record(String name, Map cfg, String argument = null) {
         observedConfig = cfg
-        calls << [name: name, argument: argument, type: cfg.type, version: cfg.version,
+        if (name in ['trivySecretScan', 'opengrepScan', 'trivyImageScan', 'trivyChartScan']) {
+            cfg.securityReports << [path: ".pipeline/reports/${name}.json", service: name]
+        }
+        calls << [name: name, argument: argument, reportCount: cfg.securityReports.size(),
+            imageInventory: cfg.upstreamImages?.collect { it }, type: cfg.type, version: cfg.version,
             releaseVersion: cfg.releaseVersion, stage: leafStages().last()]
         if (name == failingStep) {
             binding.getVariable('currentBuild').result = 'FAILURE'
@@ -489,7 +597,7 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
 
     private List<String> leafStages() {
         helper.callStack.findAll { it.methodName == 'stage' }
-            .collect { it.args[0].toString() }.findAll { !(it in ['Pipeline', 'Early checks']) }
+            .collect { it.args[0].toString() }.findAll { it != 'Pipeline' }
     }
 
     private List<String> agentEntries() {

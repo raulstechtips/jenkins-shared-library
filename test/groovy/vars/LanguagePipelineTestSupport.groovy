@@ -18,6 +18,7 @@ abstract class LanguagePipelineTestSupport extends DeclarativePipelineTest {
     protected boolean chartPresent
     protected Map observedConfig
     protected List<Map> calls
+    protected boolean gateRejected
     protected List<Map> stashes
     protected final String digest = 'sha256:' + ('b' * 64)
 
@@ -27,6 +28,7 @@ abstract class LanguagePipelineTestSupport extends DeclarativePipelineTest {
         super.setUp()
         declaration = null
         observedConfig = null
+        gateRejected = false
         chartPresent = false
         calls = []
         stashes = []
@@ -83,11 +85,20 @@ abstract class LanguagePipelineTestSupport extends DeclarativePipelineTest {
             record('computeVersion', cfg)
             '0.1.0-main-0067101-13'
         })
-        ['renderChart', 'trivySecretScan', 'trivyDockerfileScan', 'opengrepScan',
+        ['renderChart', 'trivySecretScan', 'opengrepScan',
             'helmTest', 'trivyChartScan', 'argoDeploy', 'updateChartVersion',
             'helmPackageUpload', 'helmInstall', 'helmCleanInstall'].each { String name ->
             helper.registerAllowedMethod(name, [Map], { Map cfg -> record(name, cfg) })
         }
+        // This boundary stub checks pipeline control flow. Real gate tests check remote outcomes.
+        helper.registerAllowedMethod('secobserveGate', [Map], { Map cfg ->
+            assertFalse(cfg.securityReports.empty)
+            record('secobserveGate', cfg)
+            if (gateRejected && cfg['security-gate-fail-on-failure']) {
+                binding.getVariable('currentBuild').result = 'FAILURE'
+                throw new IllegalArgumentException('SecObserve rejected the reports.')
+            }
+        })
         helper.registerAllowedMethod('buildDockerImage', [Map], { Map cfg ->
             record('buildDockerImage', cfg)
             digest
@@ -108,7 +119,10 @@ abstract class LanguagePipelineTestSupport extends DeclarativePipelineTest {
 
     protected void record(String name, Map cfg, String argument = null) {
         observedConfig = cfg
-        calls << [name: name, argument: argument, type: cfg.type, stage: leafStages().last()]
+        if (name in ['trivySecretScan', 'opengrepScan', 'trivyImageScan', 'trivyChartScan']) {
+            cfg.securityReports << [path: ".pipeline/reports/${name}.json", service: name]
+        }
+        calls << [name: name, argument: argument, reportCount: cfg.securityReports.size(), type: cfg.type, stage: leafStages().last()]
     }
 
     protected Map callNamed(String name) { calls.find { it.name == name } }
@@ -117,7 +131,7 @@ abstract class LanguagePipelineTestSupport extends DeclarativePipelineTest {
 
     protected List<String> leafStages() {
         helper.callStack.findAll { it.methodName == 'stage' }
-            .collect { it.args[0].toString() }.findAll { !(it in ['Pipeline', 'Early checks']) }
+            .collect { it.args[0].toString() }.findAll { it != 'Pipeline' }
     }
 
     protected Map pod() {

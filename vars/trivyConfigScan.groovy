@@ -1,29 +1,21 @@
 import dev.raulstechtips.jenkins.helpers.ShellQuote
-import dev.raulstechtips.jenkins.helpers.FindingsEvaluator
 
 /**
- * Runs trivy config on one file or directory and fails on findings in trivy-fail-on.
- *
- * It runs in the trivy container, uses .trivyignore.yaml or .trivyignore when present, writes
- * .pipeline/reports/trivy-config-LABEL.json, and logs the count for each severity.
+ * Runs trivy config on one file or directory and registers its native SARIF report.
  *
  * @param target the file or directory to scan
  * @param label the name used in the report file and the log
- * @param cfg the loaded config. Reads trivy-fail-on.
- * @throws error (fails the build) when trivy fails or a finding matches trivy-fail-on
- * @throws IllegalArgumentException when the report is empty or not valid JSON
+ * @param cfg the loaded config with securityReports initialized by the pipeline
+ * @throws error (fails the build) when trivy fails
  */
 def call(String target, String label, Map cfg) {
-    String report = ".pipeline/reports/trivy-config-${label}.json"
+    String report = ".pipeline/reports/trivy-config-${label}.sarif"
     container('trivy') {
         sh 'mkdir -p .pipeline/reports'
         String ignore = fileExists('.trivyignore.yaml') ? ' --ignorefile .trivyignore.yaml' :
             (fileExists('.trivyignore') ? ' --ignorefile .trivyignore' : '')
-        sh 'trivy config --format json --output ' + ShellQuote.quote(report) + ' --exit-code 0' + ignore + ' ' + ShellQuote.quote(target)
+        sh 'trivy config --format sarif --output ' + ShellQuote.quote(report) + ' --exit-code 0' + ignore + ' ' + ShellQuote.quote(target)
+        sh 'test -s ' + ShellQuote.quote(report)
     }
-    Map result = new FindingsEvaluator().evaluateTrivy(readFile(report), cfg['trivy-fail-on'])
-    result.counts.each { severity, count -> echo "Trivy config ${label} ${severity}: ${count}" }
-    if (result.fail) {
-        error("Trivy findings match trivy-fail-on. See ${report} in the build artifacts.")
-    }
+    cfg.securityReports.add([path: report, service: "trivy-config:${label}".toString()])
 }

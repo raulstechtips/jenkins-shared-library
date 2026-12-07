@@ -293,8 +293,9 @@ The table shows each key under `project-config`.
 | `build-command` | string | null | Java, python and node pipelines only. Required (not blank) when `build` is true. One shell string, run with `sh` from the repo root. |
 | `helm-overrides` | list of string | `[]` | Each item must be a non-empty path relative to `charts/`. The library passes each path as `-f <path>` to `helm upgrade -i` from `charts/`, in list order. It also renders and, with `helm-test`, lints the combined overrides in that same order. |
 | `argo-deploy-targets` | list of string | `[]` | Each item must match the `project-name` pattern. Maximum 53 characters. No duplicates. When the list isn't empty, `argoDeploy` uses only these names, and not `project-name`. See [Argo deploy targets](#argo-deploy-targets). |
-| `trivy-fail-on` | list of `CRITICAL`, `HIGH`, `MEDIUM`, `LOW`, `UNKNOWN` | `[]` | An empty list makes the Trivy image and config scans warn only. |
-| `opengrep-fail-on` | list of `ERROR`, `WARNING`, `INFO` | `[]` | An empty list makes opengrep warn only. |
+| `secobserve-url` | string | `https://sec.prod.raulstechtips.dev` | SecObserve base URL. |
+| `secobserve-credentials-id` | string | `jenkins-secobserve` | Jenkins secret-text credential containing the SecObserve API token. |
+| `security-gate-fail-on-failure` | boolean | `true` | A failed SecObserve gate fails the build and blocks deployment. Set `false` to mark only the gate stage unstable and continue. Operational errors always fail. |
 | `docker-image` | map | see the child keys | Allowed child keys: `name`, `dockerfile`, `context`, `build-args`. |
 | `docker-image.name` | string | value of `project-name` | Must match `^[a-z0-9]+([._-][a-z0-9]+)*$`. The library checks the pattern only when `build-docker-image` is true. |
 | `docker-image.dockerfile` | string | `Dockerfile` | Must be a non-empty path relative to the repo root. |
@@ -341,7 +342,7 @@ Argo CD Applications with automatic sync deploy the new version at once.
 - An unknown key at any level is an error. Example: `Unknown key 'project-config.pipeline-steps.trivy-scna'. Did you mean 'trivy-scan'?` The suggestion is the known sibling key with the smallest Levenshtein distance. You get a suggestion only when that distance is 3 or less.
 - A missing required key is an error: `Missing required key '<path>'.`
 - A wrong type is an error that names the key, the expected type and the YAML type found. A quoted `"true"` is a string, not a boolean. A key with an empty value is `null`, and that's a type error too.
-- Each item of a list must be a string. An item of `publish-targets`, `trivy-fail-on` or `opengrep-fail-on` must be one of the allowed values.
+- Each item of a list must be a string. An item of `publish-targets` must be one of the allowed values.
 - The root of the file must be a map.
 - The validator collects all errors and reports them together, one line for each error.
 - A missing optional key gets its default.
@@ -355,8 +356,8 @@ Put the flags under `pipeline-steps`. Every flag is `false` by default.
 | --- | --- | --- | --- |
 | (none, when `charts/Chart.yaml` exists) | `renderChart` | all | all |
 | `helm-test` | `helmTest`, which runs `helmDependencyBuild`, `helmLint`, `helmUnitTest` and `kubeconformCheck` | all | all |
-| `trivy-scan` | `trivySecretScan` and `trivyDockerfileScan` before the image build, `trivyImageScan` after the image build, `trivyChartScan` after the chart upload | all | all |
-| `opengrep-scan` | `opengrepScan` | all | all |
+| `trivy-scan` | `trivySecretScan` early, then `trivyImageScan` and `trivyChartScan` after publication | all | all |
+| `opengrep-scan` | `opengrepScan` after publication | all | all |
 | `build` | `runBuildCommand` | java, python, node | all |
 | `unit-test` | `runTestCommand` | all | all |
 | `build-docker-image` | `buildDockerImage` | all | all |
@@ -397,26 +398,28 @@ After all stages, the build archives `.pipeline/reports/**`.
 
 1. `Checkout`. Runs `checkout scm`. Then it applies the bot-commit skip rule (see below). Else it calculates the version, sets it as the build name, and runs `releasePipeline.prepare` in a release run.
 2. `Render`. Runs when `charts/Chart.yaml` exists. Runs `renderChart`. With `trivy-scan`, it also collects the upstream images from the render.
-3. `Early checks`, in parallel: `Trivy secret scan` (`trivy-scan`), `Trivy Dockerfile scan` (`trivy-scan`) and `Opengrep scan` (`opengrep-scan`).
+3. `Trivy secret scan` (`trivy-scan`). This is a separate early stage. Any secret finding fails the build.
 4. `Helm test` (`helm-test`).
 5. `Unit test` (`unit-test`). Runs in the `shell` container before image publication.
 6. `Prepare image context`, then `Build image` (`build-docker-image`). Stashes the prepared files and build outputs on the main pod, then restores them on a pod from the `builder` template.
-7. `Trivy image scan`. Runs with `trivy-scan` when the build has an image digest or the render has upstream images.
-8. `Package and upload chart` (`helm-package-upload`).
-9. `Trivy chart scan`. Runs when `trivy-scan` and `helm-package-upload` are both true.
-10. `Helm clean install` (`helm-clean-install`) or `Helm install` (`helm-install`). Not on `main`, not in a release run. Runs on a pod from the `deployer` template.
-11. `Update chart version`. On every `main` build where `charts/Chart.yaml` exists. It has no flag. Runs `updateChartVersion` (see below).
-12. `Release`. Only in a release run. Runs `releasePipeline.publish`.
-13. `Argo deploy` (`argo-deploy`). Only on a `main` build or in a release run. This is the last stage; a failed release push prevents it.
+7. `Package and upload chart` (`helm-package-upload`).
+8. `Opengrep scan` (`opengrep-scan`).
+9. `Trivy image scan`. Runs with `trivy-scan` when the build has an image digest or the render has images.
+10. `Trivy chart scan`. Runs when `trivy-scan` and `helm-package-upload` are both true.
+11. `SecObserve security gate`. Ensures the product exists, imports the reports and checks the current branch or PR gate. Skipped when no applicable scanner produced a report.
+12. `Helm clean install` (`helm-clean-install`) or `Helm install` (`helm-install`). Not on `main`, not in a release run. Runs on a pod from the `deployer` template.
+13. `Update chart version`. On every `main` build where `charts/Chart.yaml` exists. It has no flag. Runs `updateChartVersion` (see below).
+14. `Release`. Only in a release run. Runs `releasePipeline.publish`.
+15. `Argo deploy` (`argo-deploy`). Only on a `main` build or in a release run. This is the last stage; a failed release push prevents it.
 
 ### javaConfigurablePipeline
 
 1. `Checkout`. The same as the cluster pipeline. The version file is `gradle.properties`. Only a release run writes it.
 2. `Render`. The same as the cluster pipeline.
-3. `Early checks`, in parallel: `Trivy scan` (`trivy-scan`, the secret scan and then the Dockerfile scan) and `Opengrep scan` (`opengrep-scan`).
+3. `Trivy secret scan` (`trivy-scan`), as a separate early stage.
 4. `Build` (`build`). Runs `build-command` in the `jdk` container.
 5. `Unit test` (`unit-test`). Runs `test-command` in the `jdk` container.
-6. `Helm test`, `Prepare image context`, `Build image`, `Trivy image scan`, `Package and upload chart`, `Trivy chart scan`, `Helm clean install` or `Helm install`, `Update chart version`, `Release`, then `Argo deploy`. These have the same rules as in the cluster pipeline.
+6. `Helm test`, `Prepare image context`, `Build image`, `Package and upload chart`, `Opengrep scan`, `Trivy image scan`, `Trivy chart scan`, `SecObserve security gate`, `Helm clean install` or `Helm install`, `Update chart version`, `Release`, then `Argo deploy`. These have the same rules as in the cluster pipeline.
 
 ### pythonConfigurablePipeline
 
@@ -449,10 +452,11 @@ For `raulstechtips/secrets-manager` only. It loads the config with the cluster s
    `infisical` (the Infisical CLI), whose pin stays. Debian keeps only the newest version of
    a package, so an old pin stops the build. Nothing is committed. Each removed pin is
    logged and written to `.pipeline/reports/apt-unpin.txt`.
-3. `Trivy Dockerfile scan` (`trivy-scan`).
+3. `Trivy secret scan` (`trivy-scan`).
 4. `Prepare image context`, then `Build image` (`build-docker-image`) on the `builder-large`
    agent from the `jenkins` chart, whose Kaniko container requests 10Gi of memory with a 12Gi limit.
-5. `Trivy image scan` (`trivy-scan`), on the built image only.
+5. `Opengrep scan` (`opengrep-scan`), then `Trivy image scan` (`trivy-scan`) on the built image.
+6. `SecObserve security gate`, when a scanner produced a report.
 
 There are no unit tests, Helm steps or deploys. The build times out after 180 minutes.
 
@@ -489,7 +493,54 @@ The `Trivy image scan` stage needs one of two inputs:
 
 When neither exists, the stage is skipped.
 For a built image, the scan target is `<image-prefix of the first publish target>/<image name>:<version>@<digest>`.
-Images that start with an `image-prefix` of a registry in this library aren't scanned as upstream images.
+Chart image discovery includes internal dependencies. The scanner skips images already scanned,
+not every image under an organization registry prefix.
+When chart publication updates `helm-image-tag-path`, the pipeline renders the chart again
+and refreshes its image list before scanning. Explicit old-tag references in CI overrides
+remain separate scan targets.
+
+### SecObserve security gate
+
+Scanner stages produce reports after image and chart publication. The gate stage owns all
+SecObserve calls: find the product named by `project-name`, create it only if absent, upload
+the reports, then read the current branch's gate. It never resets an existing product's settings.
+Branch records and PR records are separate, so a PR import cannot replace main's findings.
+The stage reads the branch gate rather than the product's default-branch result.
+Records are named `branch:<BRANCH_NAME>` or `pr:<CHANGE_ID>`.
+Image reports use CycloneDX; OpenGrep and chart configuration reports use SARIF.
+Each report source has a stable service name and upload filename so a later import can
+resolve findings from the previous scan without replacing another source's findings.
+
+The SecObserve policy owns severity thresholds. New products inherit the instance policy,
+whose standard thresholds are zero Critical and zero High findings. Jenkins does not count
+severities to make its own vulnerability decision.
+
+By default, a failed gate fails the build and prevents later deployments. For an advisory
+repository, set:
+
+```yaml
+project-config:
+  project-name: example
+  security-gate-fail-on-failure: false
+```
+
+This marks only the gate stage unstable. The overall build remains successful if its other
+stages succeed, and deployment continues. Published artifacts remain available in either mode.
+Scanner errors, missing or invalid reports, failed imports, unreadable gates and disabled
+gates always fail the build, including in advisory mode.
+
+The early secret scan is separate and always fails on a secret finding. Dockerfile scanning
+is removed. Keep chart configuration scanning for repositories that also build an image:
+the chart scan checks Kubernetes configuration, while the image scan checks package vulnerabilities.
+
+Before enabling scans, provide the Jenkins secret-text credential `jenkins-secobserve`.
+The production Jenkins configuration reads it from Infisical `/jenkins/secobserve`, key
+`API_TOKEN`. Use an internal SecObserve service account with product creation, import and
+read permissions. Never put its token in project configuration.
+
+Migration: remove `trivy-fail-on` and `opengrep-fail-on` from project configuration.
+These keys are no longer accepted. Set thresholds in SecObserve and use
+`security-gate-fail-on-failure` only to choose blocking or advisory handling.
 
 ### Update chart version
 
