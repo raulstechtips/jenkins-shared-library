@@ -15,7 +15,7 @@ import dev.raulstechtips.jenkins.helpers.RegistryCatalog
  * Argo deploy runs only on a main push or in a release run. On every main push where
  * charts/Chart.yaml exists, the chart version update commits the build version to
  * charts/Chart.yaml as the Jenkins bot and pushes it to main. It has no pipeline-steps flag. On a non-PR main build with RELEASE_VERSION empty, when the
- * last commit author is the Jenkins bot (a chart version or release commit), Checkout marks the
+ * last commit author is the Jenkins bot and the build is not manual, Checkout marks the
  * build NOT_BUILT and skips every stage after Checkout. Files under .pipeline/reports are archived. The build times out after 60 minutes
  * and builds do not run concurrently.
  *
@@ -68,7 +68,8 @@ def call() {
                                 currentBuild.description = cfg['project-description']
                                 if (!cfg.releaseVersion && env.BRANCH_NAME == 'main' && !env.CHANGE_ID) {
                                     String author = sh(script: 'git log -1 --pretty=%an', returnStdout: true).trim()
-                                    if (author == JenkinsBot.NAME) {
+                                    if (author == JenkinsBot.NAME &&
+                                        currentBuild.getBuildCauses('hudson.model.Cause$UserIdCause').isEmpty()) {
                                         cfg.skipAll = true
                                         currentBuild.result = 'NOT_BUILT'
                                         currentBuild.description = "Commit by ${author}: nothing to build."
