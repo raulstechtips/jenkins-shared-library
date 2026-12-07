@@ -14,6 +14,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
     private String configText
     private String chartVersion
     private String author
+    private List userCauses
     private String failingStep
     private boolean chartPresent
     private Map observedConfig
@@ -37,6 +38,11 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
         configText = fixture('argocd')
         chartVersion = '1.2.0'
         author = 'Raul Chakraborty'
+        userCauses = []
+        binding.getVariable('currentBuild').getBuildCauses = { String type ->
+            assertEquals('hudson.model.Cause$UserIdCause', type)
+            userCauses
+        }
         failingStep = null
         chartPresent = true
         calls = []
@@ -201,6 +207,19 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
             binding.getVariable('currentBuild').description.toString())
         assertFalse(agentEntries().any { it.contains('builder') || it.contains('deployer') })
         assertArchive()
+    }
+
+    @Test
+    void manualMainBuildRunsAfterBotCommit() {
+        author = 'raulstechtips-jenkins[bot]'
+        userCauses = [[userId: 'operator', userName: 'Operator']]
+
+        runPipeline()
+
+        assertNotNull(callNamed('helmPackageUpload'))
+        assertNotNull(callNamed('secobserveGate'))
+        assertNotNull(callNamed('argoDeploy'))
+        assertJobStatusSuccess()
     }
 
     @Test

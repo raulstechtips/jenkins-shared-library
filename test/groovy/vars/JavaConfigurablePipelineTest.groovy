@@ -14,6 +14,7 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
     private String configText
     private String versionFile
     private String author
+    private List userCauses
     private String failingStep
     private boolean chartPresent
     private Map observedConfig
@@ -37,6 +38,11 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
         configText = fixture('jenkins-shared-library')
         versionFile = '# version=ignored\nversion=0.1.0\nother.version=ignored\n'
         author = 'Raul Chakraborty'
+        userCauses = []
+        binding.getVariable('currentBuild').getBuildCauses = { String type ->
+            assertEquals('hudson.model.Cause$UserIdCause', type)
+            userCauses
+        }
         failingStep = null
         chartPresent = false
         calls = []
@@ -295,6 +301,18 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
         assertEquals('Commit by raulstechtips-jenkins[bot]: nothing to build.',
             binding.getVariable('currentBuild').description.toString())
         assertArchive()
+    }
+
+    @Test
+    void manualMainBuildRunsAfterBotCommit() {
+        author = 'raulstechtips-jenkins[bot]'
+        userCauses = [[userId: 'operator', userName: 'Operator']]
+
+        runPipeline()
+
+        assertTrue(leafStages().contains('Build'))
+        assertNotNull(callNamed('secobserveGate'))
+        assertJobStatusSuccess()
     }
 
     @Test

@@ -564,8 +564,10 @@ The bot pushes commits to `main`: `chore: set chart version to <v>` and `release
 Each push starts a new `main` build.
 That build must not run, or the chart version commit would start a loop.
 So, on a `main` build without `RELEASE_VERSION`, `Checkout` reads the author of the last commit.
-When the author is `raulstechtips-jenkins[bot]`, the build sets the result `NOT_BUILT` and the description `Commit by raulstechtips-jenkins[bot]: nothing to build.`
+When the author is `raulstechtips-jenkins[bot]` and the build has no `UserIdCause`, the build sets the result `NOT_BUILT` and the description `Commit by raulstechtips-jenkins[bot]: nothing to build.`
 Every later stage is skipped.
+Manual builds with `UserIdCause` bypass this check, so **Build Now** can rerun the current
+`main` commit without a new source commit. Automatic builds still skip bot commits to prevent loops.
 Branch builds, PR builds and release runs never skip.
 
 ### Agent stages
