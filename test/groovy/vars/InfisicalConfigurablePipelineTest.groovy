@@ -15,6 +15,7 @@ class InfisicalConfigurablePipelineTest extends DeclarativePipelineTest {
     private String configText
     private List<Map> calls
     private List<Map> archives
+    private boolean gateRejected
     private Map observedConfig
     private final String digest = 'sha256:' + ('a' * 64)
 
@@ -24,6 +25,7 @@ class InfisicalConfigurablePipelineTest extends DeclarativePipelineTest {
         super.setUp()
         declaration = null
         observedConfig = null
+        gateRejected = false
         configText = getClass().getResource('/fixtures/config/secrets-manager.yaml').text
         calls = []
         archives = []
@@ -70,7 +72,17 @@ class InfisicalConfigurablePipelineTest extends DeclarativePipelineTest {
             record('unpinAptPackages', cfg, keep)
             []
         })
-        helper.registerAllowedMethod('trivyDockerfileScan', [Map], { Map cfg -> record('trivyDockerfileScan', cfg) })
+        ['trivySecretScan', 'opengrepScan'].each { String name ->
+            helper.registerAllowedMethod(name, [Map], { Map cfg -> record(name, cfg) })
+        }
+        helper.registerAllowedMethod('secobserveGate', [Map], { Map cfg ->
+            assertFalse(cfg.securityReports.empty)
+            record('secobserveGate', cfg)
+            if (gateRejected && cfg['security-gate-fail-on-failure']) {
+                binding.getVariable('currentBuild').result = 'FAILURE'
+                throw new IllegalArgumentException('SecObserve rejected the reports.')
+            }
+        })
         helper.registerAllowedMethod('buildDockerImage', [Map], { Map cfg ->
             record('buildDockerImage', cfg)
             digest
@@ -83,10 +95,11 @@ class InfisicalConfigurablePipelineTest extends DeclarativePipelineTest {
     @Test
     void releaseBranchBuildsAndScansTheImage() {
         runPipeline()
-        assertEquals(['Checkout', 'Unpin apt packages', 'Trivy Dockerfile scan', 'Prepare image context',
-            'Build image', 'Trivy image scan'], leafStages())
-        assertEquals(['unpinAptPackages', 'trivyDockerfileScan', 'stash', 'buildDockerImage', 'trivyImageScan'],
-            calls*.name)
+        assertEquals(['Checkout', 'Unpin apt packages', 'Trivy secret scan', 'Prepare image context',
+            'Build image', 'Trivy image scan', 'SecObserve security gate'], leafStages())
+        assertEquals(['unpinAptPackages', 'trivySecretScan', 'stash', 'buildDockerImage',
+            'trivyImageScan', 'secobserveGate'], calls*.name)
+        assertEquals(2, callNamed('secobserveGate').reportCount)
         assertEquals(['infisical'], callNamed('unpinAptPackages').argument)
         assertEquals('v0.162.21-release-3e32d04-13', observedConfig.version)
         assertEquals('v0.162.21-release-3e32d04-13', binding.getVariable('currentBuild').displayName)
@@ -133,10 +146,50 @@ class InfisicalConfigurablePipelineTest extends DeclarativePipelineTest {
     }
 
     @Test
-    void scanFlagOffSkipsBothScans() {
+    void scanFlagOffSkipsBothScansAndSecurityGate() {
         configText = configText.replace('trivy-scan: true', 'trivy-scan: false')
         runPipeline()
         assertEquals(['unpinAptPackages', 'stash', 'buildDockerImage'], calls*.name)
+    }
+
+    @Test
+    void optionalOpengrepRunsAfterImagePublicationAndBeforeGate() {
+        configText = configText.replace('  pipeline-steps:',
+            '  pipeline-steps:\n    opengrep-scan: true')
+        runPipeline()
+        assertEquals(['buildDockerImage', 'opengrepScan', 'trivyImageScan', 'secobserveGate'],
+            calls.takeRight(4)*.name)
+        assertEquals(3, callNamed('secobserveGate').reportCount)
+        assertJobStatusSuccess()
+    }
+
+    @Test
+    void strictSecurityGateFailsAfterImagePublication() {
+        gateRejected = true
+        assertThrows(IllegalArgumentException) { runPipeline() }
+        assertNotNull(callNamed('buildDockerImage'))
+        assertNotNull(callNamed('trivyImageScan'))
+        assertEquals('secobserveGate', calls.last().name)
+        assertJobStatusFailure()
+    }
+
+    @Test
+    void advisorySecurityGateKeepsOverallBuildSuccessful() {
+        configText = configText.replace('  pipeline-steps:',
+            '  security-gate-fail-on-failure: false\n  pipeline-steps:')
+        gateRejected = true
+        runPipeline()
+        assertNotNull(callNamed('secobserveGate'))
+        assertJobStatusSuccess()
+    }
+
+    @Test
+    void secretReportStillReachesGateWhenImageBuildIsDisabled() {
+        configText = configText.replace('build-docker-image: true', 'build-docker-image: false')
+        runPipeline()
+        assertEquals(['unpinAptPackages', 'trivySecretScan', 'secobserveGate'], calls*.name)
+        assertEquals(1, callNamed('secobserveGate').reportCount)
+        assertJobStatusSuccess()
     }
 
     private void runPipeline() {
@@ -147,7 +200,11 @@ class InfisicalConfigurablePipelineTest extends DeclarativePipelineTest {
         if (cfg) {
             observedConfig = cfg
         }
-        calls << [name: name, argument: argument]
+        if (name in ['trivySecretScan', 'opengrepScan', 'trivyImageScan']) {
+            cfg.securityReports << [path: ".pipeline/reports/${name}.json", service: name]
+        }
+        calls << [name: name, argument: argument,
+            reportCount: cfg.securityReports?.size(), stage: leafStages().last()]
     }
 
     private Map callNamed(String name) { calls.find { it.name == name } }

@@ -1,46 +1,51 @@
 import com.cloudbees.groovy.cps.NonCPS
 import dev.raulstechtips.jenkins.helpers.RegistryCatalog
-import dev.raulstechtips.jenkins.helpers.FindingsEvaluator
 import dev.raulstechtips.jenkins.helpers.ShellQuote
 import java.security.MessageDigest
 
 /**
- * Scans the built image and the third-party images in the rendered chart for vulnerabilities.
- *
- * It uses cfg.upstreamImages when the key is set, and otherwise calls upstreamImages. The built
- * image is scanned with the credentials of the first publish target, and the other images without
- * credentials. Each scan runs trivy image --scanners vuln in the trivy container, uses
- * .trivyignore.yaml or .trivyignore when present, writes a report under .pipeline/reports, and logs
- * the count for each severity.
- *
- * @param cfg the loaded config. Reads upstreamImages, publish-targets and trivy-fail-on.
- * @param builtImageRef the full reference of the built image with its digest, or null when no image
- *     was built
- * @throws error (fails the build) when trivy fails or a finding matches trivy-fail-on
- * @throws IllegalArgumentException when a report is empty or not valid JSON
+ * Scans built and rendered images into CycloneDX reports for SecObserve.
+ * cfg.securityReports is initialized by the pipeline. Scanner errors fail the build.
  */
 def call(Map cfg, String builtImageRef) {
     List upstream = cfg.containsKey('upstreamImages') ? cfg.upstreamImages : upstreamImages(cfg)
+    Map registries = readYaml(text: libraryResource('dev/raulstechtips/jenkins/registries.yaml'))
+    Set seen = [] as Set
+    Map builtAliases = [:]
     if (builtImageRef) {
-        scanImage(builtImageRef, cfg, cfg['publish-targets'][0])
+        String digest = builtImageRef.contains('@') ? builtImageRef.split('@', 2)[1] : null
+        if (digest) {
+            // Kaniko pushes the same build to each configured destination.
+            cfg['publish-targets'].each { String name ->
+                Map target = new RegistryCatalog(registries).target(name)
+                builtAliases[target['image-prefix'] + '/' + cfg['docker-image'].name + ':' + cfg.version] = digest
+            }
+        }
+        seen.add(digest ?: builtImageRef)
+        scanImage([ref: builtImageRef, service: 'trivy-image:built:' + cfg['docker-image'].name,
+            origin: imageOrigin(builtImageRef)], cfg, registries)
     }
-    upstream.each { String ref -> scanImage(ref, cfg, null) }
+    Map slots = [:]
+    upstream.each { String ref ->
+        String identity = ref.contains('@') ? ref.split('@', 2)[1] : (builtAliases[ref] ?: ref)
+        if (seen.add(identity)) {
+            String origin = imageOrigin(ref)
+            // Separate repeated repository uses without putting changing versions in the service.
+            int slot = (slots[origin] ?: 0) + 1
+            slots[origin] = slot
+            scanImage([ref: ref, service: "trivy-image:chart:${origin}:${slot}".toString(),
+                origin: origin], cfg, registries)
+        }
+    }
 }
 
 /**
- * Lists the third-party images used by the rendered chart.
- *
- * With yq in the tools container it reads every image string from .pipeline/render/*.yaml, then
- * drops duplicates and every image that starts with an image-prefix from registries.yaml, which are
- * the project's own images.
+ * Lists all distinct image references, including internal dependencies, from the rendered chart.
  *
  * @param cfg the loaded config. The method does not read it.
  * @return the image references, or an empty list when nothing was rendered
  */
 List upstreamImages(Map cfg) {
-    Map registries = readYaml(text: libraryResource('dev/raulstechtips/jenkins/registries.yaml'))
-    RegistryCatalog catalog = new RegistryCatalog(registries)
-    List prefixes = registries.keySet().collect { catalog.target(it)['image-prefix'] }
     List upstream = []
     List rendered = findFiles(glob: '.pipeline/render/*.yaml').collect { it.path }
     if (!rendered.isEmpty()) {
@@ -51,7 +56,7 @@ List upstreamImages(Map cfg) {
         }
         images.readLines().each { String line ->
             String ref = line.trim()
-            if (ref && ref != '---' && !prefixes.any { ref.startsWith(it) } && !upstream.contains(ref)) {
+            if (ref && ref != '---' && !upstream.contains(ref)) {
                 upstream.add(ref)
             }
         }
@@ -59,13 +64,15 @@ List upstreamImages(Map cfg) {
     return upstream
 }
 
-private void scanImage(String ref, Map cfg, String target) {
-    String report = '.pipeline/reports/trivy-image-' + slug(ref) + '.json'
+private void scanImage(Map image, Map cfg, Map registries) {
+    String ref = image.ref
+    String target = registries.find { name, registry -> ref.startsWith(registry.host + '/') }?.key
+    String report = '.pipeline/reports/trivy-image-' + slug(ref) + '.cyclonedx.json'
     container('trivy') {
         sh 'mkdir -p .pipeline/reports'
         String ignore = fileExists('.trivyignore.yaml') ? ' --ignorefile .trivyignore.yaml' :
             (fileExists('.trivyignore') ? ' --ignorefile .trivyignore' : '')
-        String command = 'trivy image --scanners vuln --format json --output ' + ShellQuote.quote(report) +
+        String command = 'trivy image --scanners vuln --format cyclonedx --output ' + ShellQuote.quote(report) +
             ' --exit-code 0' + ignore + ' ' + ShellQuote.quote(ref)
         if (target) {
             withRegistryLogin(target) {
@@ -74,12 +81,16 @@ private void scanImage(String ref, Map cfg, String target) {
         } else {
             sh command
         }
+        sh 'test -s ' + ShellQuote.quote(report)
     }
-    Map result = new FindingsEvaluator().evaluateTrivy(readFile(report), cfg['trivy-fail-on'])
-    result.counts.each { severity, count -> echo "Trivy image ${ref} ${severity}: ${count}" }
-    if (result.fail) {
-        error("Trivy findings match trivy-fail-on. See ${report} in the build artifacts.")
-    }
+    cfg.securityReports.add([path: report, service: image.service, docker_image_name_tag: image.origin])
+}
+
+@NonCPS
+private String imageOrigin(String ref) {
+    String repository = ref.split('@', 2)[0]
+    int tag = repository.lastIndexOf(':')
+    return tag > repository.lastIndexOf('/') ? repository.substring(0, tag) : repository
 }
 
 @NonCPS

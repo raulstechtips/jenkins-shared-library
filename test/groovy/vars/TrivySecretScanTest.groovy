@@ -9,9 +9,9 @@ import static org.junit.jupiter.api.Assertions.*
 class TrivySecretScanTest extends TrivyTestSupport {
     @ParameterizedTest
     @ValueSource(booleans = [false, true])
-    void secretsAlwaysFailRegardlessOfFailList(boolean high) {
+    void secretsAlwaysFailRegardlessOfGateMode(boolean strict) {
         reportFixture = 'trivy-secret'
-        cfg['trivy-fail-on'] = high ? ['HIGH'] : []
+        cfg['security-gate-fail-on-failure'] = strict
         def failure = assertThrows(IllegalStateException) {
             loadScript('vars/trivySecretScan.groovy').call(cfg)
         }
@@ -36,7 +36,6 @@ class TrivySecretScanTest extends TrivyTestSupport {
 
     @Test
     void noSecretsDoesNotFailEvenWithOtherFindings() {
-        cfg['trivy-fail-on'] = ['HIGH']
         loadScript('vars/trivySecretScan.groovy').call(cfg)
         assertSummary()
     }

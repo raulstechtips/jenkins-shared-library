@@ -14,16 +14,8 @@ class PipelineStepsTest {
         'render': { Map cfg, Map env ->
             !cfg.skipAll && cfg.chartPresent
         },
-        // Early checks: old when expression, beforeAgent absent.
-        'early-checks': { Map cfg, Map env ->
-            !cfg.skipAll
-        },
         // Trivy secret scan: old when expression, beforeAgent absent.
         'trivy-secret-scan': { Map cfg, Map env ->
-            !cfg.skipAll && cfg['pipeline-steps']['trivy-scan']
-        },
-        // Trivy Dockerfile scan: old when expression, beforeAgent absent.
-        'trivy-dockerfile-scan': { Map cfg, Map env ->
             !cfg.skipAll && cfg['pipeline-steps']['trivy-scan']
         },
         // Opengrep scan: old when expression, beforeAgent absent.
@@ -89,7 +81,6 @@ class PipelineStepsTest {
     // Independent input dimensions from the old expressions, including both combined flags.
     private static final Map FLAGS = [
         'trivy-secret-scan': ['trivy-scan'],
-        'trivy-dockerfile-scan': ['trivy-scan'],
         'trivy-scan': ['trivy-scan'],
         'opengrep-scan': ['opengrep-scan'],
         'build': ['build'],
@@ -193,11 +184,12 @@ class PipelineStepsTest {
 
     @Test
     void planPreservesSuppliedOrderAndDoesNotMutateInputs() {
-        Map cfg = [buildKind: 'main', 'pipeline-steps': ['unit-test': true, build: false]]
-        List<String> steps = ['unit-test', 'build', 'early-checks', 'unit-test']
-        assertEquals(['unit-test', 'early-checks', 'unit-test'], PipelineSteps.plan(cfg, steps))
-        assertEquals(['unit-test', 'build', 'early-checks', 'unit-test'], steps)
-        assertEquals([buildKind: 'main', 'pipeline-steps': ['unit-test': true, build: false]], cfg)
+        Map cfg = [buildKind: 'main', 'pipeline-steps': ['unit-test': true, build: false, 'trivy-scan': true]]
+        List<String> steps = ['unit-test', 'build', 'trivy-secret-scan', 'unit-test']
+        assertEquals(['unit-test', 'trivy-secret-scan', 'unit-test'], PipelineSteps.plan(cfg, steps))
+        assertEquals(['unit-test', 'build', 'trivy-secret-scan', 'unit-test'], steps)
+        assertEquals([buildKind: 'main',
+            'pipeline-steps': ['unit-test': true, build: false, 'trivy-scan': true]], cfg)
         assertEquals([], PipelineSteps.plan(cfg, []))
         cfg.skipAll = true
         assertEquals([], PipelineSteps.plan(cfg, steps))

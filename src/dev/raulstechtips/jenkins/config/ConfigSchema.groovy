@@ -39,10 +39,9 @@ class ConfigSchema implements Serializable {
             // Override paths are relative to charts/, in deployment order.
             'helm-overrides': [type: 'list', defaultValue: []],
             'argo-deploy-targets': [type: 'list', defaultValue: []],
-            'trivy-fail-on': [type: 'list', defaultValue: [],
-                choices: ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN']],
-            'opengrep-fail-on': [type: 'list', defaultValue: [],
-                choices: ['ERROR', 'WARNING', 'INFO']],
+            'secobserve-url': [type: 'string', defaultValue: 'https://sec.prod.raulstechtips.dev'],
+            'secobserve-credentials-id': [type: 'string', defaultValue: 'jenkins-secobserve'],
+            'security-gate-fail-on-failure': [type: 'boolean', defaultValue: true],
             'helm-image-tag-path': [type: 'string', defaultValue: ''],
             'docker-image': [type: 'map', children: [
                 name: [type: 'string', defaultValue: null],

@@ -10,9 +10,7 @@ import com.cloudbees.groovy.cps.NonCPS
 class PipelineSteps implements Serializable {
     static final Map<String, Map> RULES = Collections.unmodifiableMap([
         'render': Collections.unmodifiableMap([needs: 'chartPresent']),
-        'early-checks': Collections.unmodifiableMap([:]),
         'trivy-secret-scan': Collections.unmodifiableMap([flag: 'trivy-scan']),
-        'trivy-dockerfile-scan': Collections.unmodifiableMap([flag: 'trivy-scan']),
         'trivy-scan': Collections.unmodifiableMap([flag: 'trivy-scan']),
         'opengrep-scan': Collections.unmodifiableMap([flag: 'opengrep-scan']),
         'build': Collections.unmodifiableMap([flag: 'build']),

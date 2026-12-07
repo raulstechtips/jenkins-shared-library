@@ -32,7 +32,7 @@ abstract class TrivyTestSupport extends BasePipelineTest {
         super.setUp()
         cfg = ['project-name': 'demo', 'project-namespace': null, version: '1.2.3',
             'publish-targets': ['ghcr'], 'docker-image': [name: 'demo'],
-            'trivy-fail-on': [], chartPresent: true]
+            'trivy-fail-on': [], chartPresent: true, securityReports: []]
         shells = []
         messages = []
         reads = []
@@ -148,7 +148,8 @@ abstract class TrivyTestSupport extends BasePipelineTest {
             assertEquals('trivy', it.container)
             assertTrue(it.script.contains('--exit-code 0'))
             assertFalse(it.script.contains('--exit-code 1'))
-            assertTrue(it.script.contains('--format json --output '))
+            String format = kind == 'image' ? 'cyclonedx' : (kind == 'config' ? 'sarif' : 'json')
+            assertTrue(it.script.contains('--format ' + format + ' --output '))
             assertTrue(it.script.contains('.pipeline/reports/trivy-'))
         }
     }

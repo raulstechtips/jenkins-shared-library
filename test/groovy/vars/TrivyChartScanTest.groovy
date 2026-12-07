@@ -28,8 +28,9 @@ class TrivyChartScanTest extends TrivyTestSupport {
         assertEquals(['uploaded-default', 'uploaded-ci-all-on-values', 'uploaded-ci-minimal-values'],
             engineCalls.collect { it[1] })
         assertScanCommands('config', 3)
-        assertTrue(reads.contains('.pipeline/reports/trivy-config-uploaded-default.json'))
-        assertSummary(3)
+        assertEquals(['trivy-config:uploaded-default', 'trivy-config:uploaded-ci-all-on-values',
+            'trivy-config:uploaded-ci-minimal-values'], cfg.securityReports*.service)
+        assertTrue(cfg.securityReports.every { it.path.endsWith('.sarif') })
         assertFalse(credentialsActive)
     }
 
@@ -42,12 +43,17 @@ class TrivyChartScanTest extends TrivyTestSupport {
     }
 
     @Test
-    void uploadedChartFindingsEnforceFailList() {
+    void uploadedChartFindingsDoNotApplyLocalPolicy() {
         cfg['trivy-fail-on'] = ['HIGH']
-        assertThrows(IllegalStateException) {
-            loadScript('vars/trivyChartScan.groovy').call(cfg)
-        }
-        assertSummary()
+        loadScript('vars/trivyChartScan.groovy').call(cfg)
+        assertEquals(1, cfg.securityReports.size())
+    }
+
+    @Test
+    void scannerErrorsFailUploadedChartScan() {
+        shellFailure = true
+        assertThrows(IllegalStateException) { loadScript('vars/trivyChartScan.groovy').call(cfg) }
+        assertTrue(cfg.securityReports.empty)
     }
 
     @Test

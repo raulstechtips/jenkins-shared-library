@@ -15,8 +15,9 @@ class PythonConfigurablePipelineTest extends LanguagePipelineTestSupport {
         configText = fixture('serenewealth-backend-service')
         runPipeline()
 
-        assertEquals(['Checkout', 'Trivy scan', 'Opengrep scan', 'Build', 'Unit test',
-            'Prepare image context', 'Build image', 'Trivy image scan'], leafStages())
+        assertEquals(['Checkout', 'Trivy secret scan', 'Build', 'Unit test',
+            'Prepare image context', 'Build image', 'Opengrep scan', 'Trivy image scan',
+            'SecObserve security gate'], leafStages())
         assertEquals('python', observedConfig.type)
         assertEquals('bash scripts/build-image-context.sh', observedConfig['build-command'])
         assertEquals('python', callNamed('runBuildCommand').argument)
