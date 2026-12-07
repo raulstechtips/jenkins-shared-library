@@ -15,10 +15,10 @@ def call(Map cfg) {
     }
     String branch = SecObserveApi.branch([BRANCH_NAME: env.BRANCH_NAME, CHANGE_ID: env.CHANGE_ID])
     List reports = SecObserveApi.reports(cfg.securityReports)
-    Object strict = cfg.containsKey('security-gate-fail-on-failure') ?
-        cfg['security-gate-fail-on-failure'] : true
+    Object strict = cfg.containsKey('security-gate-fail') ?
+        cfg['security-gate-fail'] : true
     if (!(strict instanceof Boolean)) {
-        error('security-gate-fail-on-failure must be a boolean')
+        error('security-gate-fail must be a boolean')
     }
 
     boolean passed

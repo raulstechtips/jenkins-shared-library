@@ -78,7 +78,7 @@ class InfisicalConfigurablePipelineTest extends DeclarativePipelineTest {
         helper.registerAllowedMethod('secobserveGate', [Map], { Map cfg ->
             assertFalse(cfg.securityReports.empty)
             record('secobserveGate', cfg)
-            if (gateRejected && cfg['security-gate-fail-on-failure']) {
+            if (gateRejected && cfg['security-gate-fail']) {
                 binding.getVariable('currentBuild').result = 'FAILURE'
                 throw new IllegalArgumentException('SecObserve rejected the reports.')
             }
@@ -176,7 +176,7 @@ class InfisicalConfigurablePipelineTest extends DeclarativePipelineTest {
     @Test
     void advisorySecurityGateKeepsOverallBuildSuccessful() {
         configText = configText.replace('  pipeline-steps:',
-            '  security-gate-fail-on-failure: false\n  pipeline-steps:')
+            '  security-gate-fail: false\n  pipeline-steps:')
         gateRejected = true
         runPipeline()
         assertNotNull(callNamed('secobserveGate'))

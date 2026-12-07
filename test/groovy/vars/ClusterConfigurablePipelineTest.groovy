@@ -133,7 +133,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
         helper.registerAllowedMethod('secobserveGate', [Map], { Map cfg ->
             assertFalse(cfg.securityReports.empty)
             record('secobserveGate', cfg)
-            if (gateRejected && cfg['security-gate-fail-on-failure']) {
+            if (gateRejected && cfg['security-gate-fail']) {
                 binding.getVariable('currentBuild').result = 'FAILURE'
                 throw new IllegalArgumentException('SecObserve rejected the reports.')
             }
@@ -354,7 +354,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
         enable('helm-install')
         featureBranch()
         runPipeline()
-        assertEquals('Helm install', leafStages().last())
+        assertEquals(['Helm install', 'SecObserve security gate'], leafStages().takeRight(2))
         assertNull(callNamed('helmInstall').argument)
         assertEquals(1, agentEntries().count { it.contains('deployer') })
         assertJobStatusSuccess()
@@ -375,7 +375,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
         enable('helm-install', 'helm-clean-install')
         featureBranch()
         runPipeline()
-        assertEquals('Helm clean install', leafStages().last())
+        assertEquals(['Helm clean install', 'SecObserve security gate'], leafStages().takeRight(2))
         assertFalse(calls*.name.contains('helmInstall'))
         assertNull(callNamed('helmCleanInstall').argument)
         assertEquals(1, agentEntries().count { it.contains('deployer') })
@@ -530,8 +530,8 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
         assertAgentStructure()
         assertEquals(['Checkout', 'Render', 'Trivy secret scan', 'Helm test', 'Unit test',
             'Prepare image context', 'Build image', 'Package and upload chart', 'Opengrep scan',
-            'Trivy image scan', 'Trivy chart scan', 'SecObserve security gate',
-            'Helm clean install', 'Helm install', 'Update chart version', 'Release', 'Argo deploy'],
+            'Trivy image scan', 'Trivy chart scan', 'Helm clean install', 'Helm install',
+            'SecObserve security gate', 'Update chart version', 'Release', 'Argo deploy'],
             declaration.stages['Pipeline'].stages.keySet() as List)
         assertNotNull(declaration.stages['Pipeline'].post.always)
         assertNull(declaration.post)
@@ -560,7 +560,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
     }
 
     @Test
-    void strictSecurityGatePreventsBranchInstallAndReleasePublication() {
+    void strictSecurityGateAllowsBranchInstallButPreventsReleasePublication() {
         for (boolean release : [false, true]) {
             if (release) {
                 setUp()
@@ -576,10 +576,10 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
             assertThrows(IllegalArgumentException) { runPipeline() }
             assertNotNull(callNamed('helmPackageUpload'))
             assertNull(callNamed('helmInstall'))
-            assertNull(callNamed('helmCleanInstall'))
+            assertEquals(!release, callNamed('helmCleanInstall') != null)
             assertNull(callNamed('publish'))
             assertNull(callNamed('argoDeploy'))
-            assertFalse(agentEntries().any { it.contains('deployer') })
+            assertEquals(!release, agentEntries().any { it.contains('deployer') })
             assertJobStatusFailure()
         }
     }
@@ -587,7 +587,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
     @Test
     void advisorySecurityGateAllowsMainDeliveryAfterAllReports() {
         configText = fixture('jenkins').replace('  pipeline-steps:',
-            '  security-gate-fail-on-failure: false\n  pipeline-steps:')
+            '  security-gate-fail: false\n  pipeline-steps:')
         gateRejected = true
         runPipeline()
         assertEquals(4, callNamed('secobserveGate').reportCount)
@@ -618,7 +618,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
     void operationalGateErrorStillStopsAdvisoryDelivery() {
         configText = fixture('jenkins')
         configText = configText.replace('  pipeline-steps:',
-            '  security-gate-fail-on-failure: false\n  pipeline-steps:')
+            '  security-gate-fail: false\n  pipeline-steps:')
         failingStep = 'secobserveGate'
         assertThrows(IllegalArgumentException) { runPipeline() }
         assertNotNull(callNamed('helmPackageUpload'))

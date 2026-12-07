@@ -47,7 +47,7 @@ class SecObserveBoundaryTest extends SecObserveGateTestSupport {
     @ValueSource(strings = ['', 'not json', '{}', '[]', '{"count":0,"results":[]}',
         '{"count":1,"next":null,"results":[42]}', '{"count":1,"next":null,"results":[{}]}'])
     void malformedLookupResponseFailsInAdvisoryMode(String body) {
-        cfg['security-gate-fail-on-failure'] = false
+        cfg['security-gate-fail'] = false
         raw(body)
 
         assertThrows(RuntimeException) { runGate() }
@@ -59,7 +59,7 @@ class SecObserveBoundaryTest extends SecObserveGateTestSupport {
     @ParameterizedTest
     @ValueSource(ints = [401, 403, 500])
     void branchHttpFailureCannotBecomeAdvisory(int status) {
-        cfg['security-gate-fail-on-failure'] = false
+        cfg['security-gate-fail'] = false
         product()
         imported()
         reply([detail: 'gate unavailable'], status)
@@ -71,7 +71,7 @@ class SecObserveBoundaryTest extends SecObserveGateTestSupport {
 
     @Test
     void rejectsBranchForDifferentProductEvenWithExactName() {
-        cfg['security-gate-fail-on-failure'] = false
+        cfg['security-gate-fail'] = false
         product()
         imported()
         reply(page([[id: 12, name: 'branch:feature/api', product: 9, security_gate_passed: true]]))
@@ -94,7 +94,7 @@ class SecObserveBoundaryTest extends SecObserveGateTestSupport {
 
     @Test
     void missingGateFieldFailsInAdvisoryMode() {
-        cfg['security-gate-fail-on-failure'] = false
+        cfg['security-gate-fail'] = false
         product()
         imported()
         reply(page([[id: 12, name: 'branch:feature/api', product: 7]]))
@@ -138,7 +138,7 @@ class SecObserveBoundaryTest extends SecObserveGateTestSupport {
 
     @Test
     void falseStringCannotSilentlyEnableAdvisoryMode() {
-        cfg['security-gate-fail-on-failure'] = 'false'
+        cfg['security-gate-fail'] = 'false'
 
         assertThrows(IllegalStateException) { runGate() }
 

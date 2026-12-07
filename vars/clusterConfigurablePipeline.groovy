@@ -8,8 +8,8 @@ import dev.raulstechtips.jenkins.helpers.RegistryCatalog
  * It loads project-pipeline-config.yaml as type cluster, builds the agent pod with agentPodYaml,
  * and runs the stages that pipeline-steps turns on: checkout and version, chart render, the Trivy
  * secret scan, Helm test, unit test, prepared image context transfer, image build, chart package
- * and upload, opengrep scan, Trivy image scan, Trivy chart scan, SecObserve security gate,
- * Helm clean install or Helm install, chart version update, release publication, and Argo deploy. Most stages run on the generic agent merged with the library pod. Image
+ * and upload, opengrep scan, Trivy image scan, Trivy chart scan, Helm clean install or Helm install,
+ * SecObserve security gate, chart version update, release publication, and Argo deploy. Most stages run on the generic agent merged with the library pod. Image
  * build runs on the builder agent and the Helm installs on the deployer agent. Unit test runs
  * test-command in the shell container. The Helm installs never run on main or in a release run, and
  * Argo deploy runs only on a main push or in a release run. On every main push where
@@ -202,14 +202,6 @@ def call() {
                             trivyChartScan(cfg)
                         }
                     }
-                    stage('SecObserve security gate') {
-                        when {
-                            expression { !cfg.skipAll && cfg.securityReports }
-                        }
-                        steps {
-                            secobserveGate(cfg)
-                        }
-                    }
                     stage('Helm clean install') {
                         when {
                             beforeAgent true
@@ -236,6 +228,14 @@ def call() {
                         }
                         steps {
                             helmInstall(cfg)
+                        }
+                    }
+                    stage('SecObserve security gate') {
+                        when {
+                            expression { !cfg.skipAll && cfg.securityReports }
+                        }
+                        steps {
+                            secobserveGate(cfg)
                         }
                     }
                     stage('Update chart version') {

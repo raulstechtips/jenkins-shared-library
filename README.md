@@ -295,7 +295,7 @@ The table shows each key under `project-config`.
 | `argo-deploy-targets` | list of string | `[]` | Each item must match the `project-name` pattern. Maximum 53 characters. No duplicates. When the list isn't empty, `argoDeploy` uses only these names, and not `project-name`. See [Argo deploy targets](#argo-deploy-targets). |
 | `secobserve-url` | string | `https://sec.prod.raulstechtips.dev` | SecObserve base URL. |
 | `secobserve-credentials-id` | string | `jenkins-secobserve` | Jenkins secret-text credential containing the SecObserve API token. |
-| `security-gate-fail-on-failure` | boolean | `true` | A failed SecObserve gate fails the build and blocks deployment. Set `false` to mark only the gate stage unstable and continue. Operational errors always fail. |
+| `security-gate-fail` | boolean | `true` | A failed SecObserve gate fails the build and blocks chart version updates, release publication and Argo deployment. Set `false` to mark only the gate stage unstable and continue. Operational errors always fail. |
 | `docker-image` | map | see the child keys | Allowed child keys: `name`, `dockerfile`, `context`, `build-args`. |
 | `docker-image.name` | string | value of `project-name` | Must match `^[a-z0-9]+([._-][a-z0-9]+)*$`. The library checks the pattern only when `build-docker-image` is true. |
 | `docker-image.dockerfile` | string | `Dockerfile` | Must be a non-empty path relative to the repo root. |
@@ -406,8 +406,8 @@ After all stages, the build archives `.pipeline/reports/**`.
 8. `Opengrep scan` (`opengrep-scan`).
 9. `Trivy image scan`. Runs with `trivy-scan` when the build has an image digest or the render has images.
 10. `Trivy chart scan`. Runs when `trivy-scan` and `helm-package-upload` are both true.
-11. `SecObserve security gate`. Ensures the product exists, imports the reports and checks the current branch or PR gate. Skipped when no applicable scanner produced a report.
-12. `Helm clean install` (`helm-clean-install`) or `Helm install` (`helm-install`). Not on `main`, not in a release run. Runs on a pod from the `deployer` template.
+11. `Helm clean install` (`helm-clean-install`) or `Helm install` (`helm-install`). Not on `main`, not in a release run. Runs on a pod from the `deployer` template.
+12. `SecObserve security gate`. Ensures the product exists, imports the reports and checks the current branch or PR gate. Skipped when no applicable scanner produced a report.
 13. `Update chart version`. On every `main` build where `charts/Chart.yaml` exists. It has no flag. Runs `updateChartVersion` (see below).
 14. `Release`. Only in a release run. Runs `releasePipeline.publish`.
 15. `Argo deploy` (`argo-deploy`). Only on a `main` build or in a release run. This is the last stage; a failed release push prevents it.
@@ -419,7 +419,7 @@ After all stages, the build archives `.pipeline/reports/**`.
 3. `Trivy secret scan` (`trivy-scan`), as a separate early stage.
 4. `Build` (`build`). Runs `build-command` in the `jdk` container.
 5. `Unit test` (`unit-test`). Runs `test-command` in the `jdk` container.
-6. `Helm test`, `Prepare image context`, `Build image`, `Package and upload chart`, `Opengrep scan`, `Trivy image scan`, `Trivy chart scan`, `SecObserve security gate`, `Helm clean install` or `Helm install`, `Update chart version`, `Release`, then `Argo deploy`. These have the same rules as in the cluster pipeline.
+6. `Helm test`, `Prepare image context`, `Build image`, `Package and upload chart`, `Opengrep scan`, `Trivy image scan`, `Trivy chart scan`, `Helm clean install` or `Helm install`, `SecObserve security gate`, `Update chart version`, `Release`, then `Argo deploy`. These have the same rules as in the cluster pipeline.
 
 ### pythonConfigurablePipeline
 
@@ -515,13 +515,14 @@ The SecObserve policy owns severity thresholds. New products inherit the instanc
 whose standard thresholds are zero Critical and zero High findings. Jenkins does not count
 severities to make its own vulnerability decision.
 
-By default, a failed gate fails the build and prevents later deployments. For an advisory
-repository, set:
+Helm clean install and Helm install run before the gate on non-main branches, so a failed
+gate does not prevent those dev/test deployments. By default, a failed gate fails the build
+and blocks Update chart version, Release and Argo deploy. For an advisory repository, set:
 
 ```yaml
 project-config:
   project-name: example
-  security-gate-fail-on-failure: false
+  security-gate-fail: false
 ```
 
 This marks only the gate stage unstable. The overall build remains successful if its other
@@ -538,9 +539,10 @@ The production Jenkins configuration reads it from Infisical `/jenkins/secobserv
 `API_TOKEN`. Use an internal SecObserve service account with product creation, import and
 read permissions. Never put its token in project configuration.
 
-Migration: remove `trivy-fail-on` and `opengrep-fail-on` from project configuration.
+Migration: rename `security-gate-fail-on-failure` to `security-gate-fail`; the old name is no longer accepted.
+Remove `trivy-fail-on` and `opengrep-fail-on` from project configuration.
 These keys are no longer accepted. Set thresholds in SecObserve and use
-`security-gate-fail-on-failure` only to choose blocking or advisory handling.
+`security-gate-fail` only to choose blocking or advisory handling.
 
 ### Update chart version
 
