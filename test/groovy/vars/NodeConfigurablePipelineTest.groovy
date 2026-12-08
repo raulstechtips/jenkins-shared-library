@@ -48,6 +48,8 @@ class NodeConfigurablePipelineTest extends LanguagePipelineTestSupport {
         configText = fixture('serenewealth-front-end')
         chartPresent = true
         binding.getVariable('env').BRANCH_NAME = 'feature/SWEALTH-333-x'
+        configText = configText.replace('  pipeline-steps:',
+            '  security-gate-fail: true\n  pipeline-steps:')
         gateRejected = true
         assertThrows(IllegalArgumentException) { runPipeline() }
         assertNotNull(callNamed('helmPackageUpload'))

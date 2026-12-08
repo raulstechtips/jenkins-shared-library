@@ -165,6 +165,8 @@ class InfisicalConfigurablePipelineTest extends DeclarativePipelineTest {
 
     @Test
     void strictSecurityGateFailsAfterImagePublication() {
+        configText = configText.replace('  pipeline-steps:',
+            '  security-gate-fail: true\n  pipeline-steps:')
         gateRejected = true
         assertThrows(IllegalArgumentException) { runPipeline() }
         assertNotNull(callNamed('buildDockerImage'))

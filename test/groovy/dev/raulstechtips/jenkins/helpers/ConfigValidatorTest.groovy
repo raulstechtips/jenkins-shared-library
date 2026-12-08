@@ -102,21 +102,21 @@ class ConfigValidatorTest {
     @Test void clusterRejectsBuildCommand() { invalid('cluster-build-command', 'project-config.build-command') }
     @Test void rejectsRemovedOpengrepSeverityPolicy() { invalid('opengrep-severity', 'project-config.opengrep-fail-on') }
 
-    @Test void gateIsStrictByDefaultAndAllowsAnExplicitAdvisoryOverride() {
+    @Test void gateIsAdvisoryByDefaultAndAllowsAnExplicitStrictOverride() {
         Map project = ['project-name': 'demo']
         Map defaults = ConfigValidator.validate(['project-config': project], 'cluster')
-        assertEquals(true, defaults['security-gate-fail'])
+        assertEquals(false, defaults['security-gate-fail'])
         assertEquals('https://sec.prod.raulstechtips.dev', defaults['secobserve-url'])
         assertEquals('jenkins-secobserve', defaults['secobserve-credentials-id'])
 
-        Map advisory = ConfigValidator.validate(['project-config': project + [
-            'security-gate-fail': false,
+        Map strict = ConfigValidator.validate(['project-config': project + [
+            'security-gate-fail': true,
             'secobserve-url': 'https://security.example.test',
             'secobserve-credentials-id': 'custom-security'
         ]], 'cluster')
-        assertEquals(false, advisory['security-gate-fail'])
-        assertEquals('https://security.example.test', advisory['secobserve-url'])
-        assertEquals('custom-security', advisory['secobserve-credentials-id'])
+        assertEquals(true, strict['security-gate-fail'])
+        assertEquals('https://security.example.test', strict['secobserve-url'])
+        assertEquals('custom-security', strict['secobserve-credentials-id'])
         assertThrows(IllegalArgumentException) {
             ConfigValidator.validate(['project-config': project + [
                 'security-gate-fail': 'false'
@@ -276,7 +276,7 @@ class ConfigValidatorTest {
         assertNull(cfg['build-command'])
         assertEquals([], cfg['helm-overrides'])
         assertEquals([], cfg['argo-deploy-targets'])
-        assertEquals(true, cfg['security-gate-fail'])
+        assertEquals(false, cfg['security-gate-fail'])
         assertEquals('https://sec.prod.raulstechtips.dev', cfg['secobserve-url'])
         assertEquals('jenkins-secobserve', cfg['secobserve-credentials-id'])
         assertEquals('', cfg['helm-image-tag-path'])

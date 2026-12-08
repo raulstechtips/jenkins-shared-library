@@ -112,9 +112,12 @@ class SecObserveGateTest extends SecObserveGateTestSupport {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = [true, false])
-    void onlyValidFalseGateCanUseStageOnlyUnstable(boolean strict) {
-        cfg['security-gate-fail'] = strict
+    @ValueSource(strings = ['true', 'false', 'omitted'])
+    void onlyValidFalseGateCanUseStageOnlyUnstable(String mode) {
+        boolean strict = mode == 'true'
+        if (mode != 'omitted') {
+            cfg['security-gate-fail'] = strict
+        }
         product()
         imported()
         gate(false)
