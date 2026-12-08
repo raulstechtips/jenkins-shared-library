@@ -35,6 +35,10 @@ class SecObserveGateTest extends SecObserveGateTestSupport {
         assertEquals([[credentialsId: 'test-secobserve', variable: 'SECOBSERVE_TOKEN']], credentials)
         assertTrue(catches.empty)
         assertTrue(replies.empty)
+        assertEquals(['IN_PROGRESS', 'COMPLETED'], checks*.status)
+        assertEquals(['NONE', 'SUCCESS'], checks*.conclusion)
+        assertEquals(['SecObserve security gate'] * 2, checks*.name)
+        assertEquals(cfg['secobserve-url'], checks.last().detailsURL)
     }
 
     @Test
@@ -123,6 +127,8 @@ class SecObserveGateTest extends SecObserveGateTestSupport {
             assertEquals([[buildResult: 'SUCCESS', stageResult: 'UNSTABLE', catchInterruptions: false]], catches)
         }
         assertEquals(3, requests.size())
+        assertEquals(['NONE', 'FAILURE'], checks*.conclusion)
+        assertEquals('COMPLETED', checks.last().status)
     }
 
     @ParameterizedTest
@@ -179,6 +185,9 @@ class SecObserveGateTest extends SecObserveGateTestSupport {
         assertEquals(3, requests.size())
         assertEquals('/api/import/file_upload_observations_by_name/', requests.last().uri.path)
         assertTrue(catches.empty)
+        assertEquals(['NONE', 'FAILURE'], checks*.conclusion)
+        assertEquals('COMPLETED', checks.last().status)
+        assertTrue(checks.last().summary.contains('could not be evaluated'))
     }
 
     @ParameterizedTest

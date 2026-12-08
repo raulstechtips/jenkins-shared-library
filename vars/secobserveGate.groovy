@@ -21,39 +21,48 @@ def call(Map cfg) {
         error('security-gate-fail must be a boolean')
     }
 
-    boolean passed
-    container('tools') {
-        // Check all expected files before the first API write.
-        reports.each { Map report ->
-            if (!fileExists(report.path)) {
-                error("Missing SecObserve report: ${report.path}")
-            }
-            sh(script: 'test -s ' + ShellQuote.quote(report.path))
-        }
-        withCredentials([string(credentialsId: credentials, variable: 'SECOBSERVE_TOKEN')]) {
-            Map product = findExact(base + '/api/products/', [name: name])
-            if (product == null) {
-                Map created = request(base + '/api/products/', SecObserveApi.createArguments(name, description))
-                if (SecObserveApi.duplicate(created)) {
-                    product = findExact(base + '/api/products/', [name: name])
-                    if (product == null) {
-                        error('SecObserve duplicate product could not be found')
-                    }
-                } else {
-                    product = SecObserveApi.success(created, 201)
-                }
-            }
-            product = SecObserveApi.product(product, name)
+    publishChecks(name: 'SecObserve security gate', status: 'IN_PROGRESS', conclusion: 'NONE',
+        detailsURL: base, summary: "Evaluating ${name} / ${branch}.")
+    Boolean passed = null
+    try {
+        container('tools') {
+            // Check all expected files before the first API write.
             reports.each { Map report ->
-                SecObserveApi.imported(request(base + '/api/import/file_upload_observations_by_name/',
-                    SecObserveApi.uploadArguments(report, name, branch)))
+                if (!fileExists(report.path)) {
+                    error("Missing SecObserve report: ${report.path}")
+                }
+                sh(script: 'test -s ' + ShellQuote.quote(report.path))
             }
-            Map record = findExact(base + '/api/branches/', [product: product.id.toString(), name: branch])
-            if (record == null) {
-                error('SecObserve branch gate was not found')
+            withCredentials([string(credentialsId: credentials, variable: 'SECOBSERVE_TOKEN')]) {
+                Map product = findExact(base + '/api/products/', [name: name])
+                if (product == null) {
+                    Map created = request(base + '/api/products/', SecObserveApi.createArguments(name, description))
+                    if (SecObserveApi.duplicate(created)) {
+                        product = findExact(base + '/api/products/', [name: name])
+                        if (product == null) {
+                            error('SecObserve duplicate product could not be found')
+                        }
+                    } else {
+                        product = SecObserveApi.success(created, 201)
+                    }
+                }
+                product = SecObserveApi.product(product, name)
+                reports.each { Map report ->
+                    SecObserveApi.imported(request(base + '/api/import/file_upload_observations_by_name/',
+                        SecObserveApi.uploadArguments(report, name, branch)))
+                }
+                Map record = findExact(base + '/api/branches/', [product: product.id.toString(), name: branch])
+                if (record == null) {
+                    error('SecObserve branch gate was not found')
+                }
+                passed = SecObserveApi.gate(record, product.id)
             }
-            passed = SecObserveApi.gate(record, product.id)
         }
+    } finally {
+        publishChecks(name: 'SecObserve security gate', status: 'COMPLETED',
+            conclusion: passed == true ? 'SUCCESS' : 'FAILURE', detailsURL: base,
+            summary: passed == null ? "Security gate could not be evaluated for ${name} / ${branch}." :
+                "Security gate ${passed ? 'passed' : 'failed'} for ${name} / ${branch}.")
     }
     if (!passed) {
         if (strict) {

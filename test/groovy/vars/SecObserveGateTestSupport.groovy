@@ -21,6 +21,7 @@ abstract class SecObserveGateTestSupport extends BasePipelineTest {
     protected List<Map> replies
     protected List<Map> catches
     protected List<Map> credentials
+    protected List<Map> checks
     protected List<String> commands
     protected String currentContainer
     protected boolean bound
@@ -36,6 +37,7 @@ abstract class SecObserveGateTestSupport extends BasePipelineTest {
         replies = Collections.synchronizedList([])
         catches = []
         credentials = []
+        checks = []
         commands = []
         bound = false
         shellFailure = 0
@@ -65,6 +67,7 @@ abstract class SecObserveGateTestSupport extends BasePipelineTest {
             try { body.call() } finally { currentContainer = null }
         }
         helper.registerAllowedMethod('string', [Map]) { Map args -> args }
+        helper.registerAllowedMethod('publishChecks', [Map]) { Map args -> checks.add(args) }
         helper.registerAllowedMethod('withCredentials', [List, Closure]) { List args, Closure body ->
             credentials.addAll(args)
             bound = true

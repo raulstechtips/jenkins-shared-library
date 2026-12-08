@@ -532,6 +532,19 @@ stages succeed, and deployment continues. Published artifacts remain available i
 Scanner errors, missing or invalid reports, failed imports, unreadable gates and disabled
 gates always fail the build, including in advisory mode.
 
+The gate publishes a separate GitHub check named `SecObserve security gate`. It starts
+in progress and finishes with success or failure from the exact branch or PR gate.
+A failed gate produces a failed GitHub check even when `security-gate-fail: false`
+keeps the build successful. An import or gate-read error completes the check as failed
+and still fails the build. The check links to SecObserve and identifies the product
+and branch in its summary. Stages skipped because no scanner produced a report do
+not publish this check.
+
+Jenkins needs the `github-checks` and `checks-api` plugins and a GitHub App credential
+with Checks read and write permission. Leave `SecObserve security gate` out of the
+required checks in GitHub branch protection and rulesets to keep merging optional.
+This library does not change repository rules.
+
 The early secret scan is separate and always fails on a secret finding. Dockerfile scanning
 is removed. Keep chart configuration scanning for repositories that also build an image:
 the chart scan checks Kubernetes configuration, while the image scan checks package vulnerabilities.
