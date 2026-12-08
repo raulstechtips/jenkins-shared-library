@@ -493,7 +493,9 @@ The `Trivy image scan` stage needs one of two inputs:
 
 When neither exists, the stage is skipped.
 For a built image, the scan target is `<image-prefix of the first publish target>/<image name>:<version>@<digest>`.
-Chart image discovery includes internal dependencies. The scanner skips images already scanned,
+Chart image discovery includes internal dependencies, container `image` fields, and
+`spec.imageName` on CloudNativePG `Cluster` resources (`postgresql.cnpg.io/v1`).
+The scanner skips images already scanned,
 not every image under an organization registry prefix.
 When chart publication updates `helm-image-tag-path`, the pipeline renders the chart again
 and refreshes its image list before scanning. Explicit old-tag references in CI overrides

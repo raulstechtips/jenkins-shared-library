@@ -1,11 +1,36 @@
 package vars
 
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Tag
+import java.util.concurrent.TimeUnit
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import static org.junit.jupiter.api.Assertions.*
 
 class TrivyImageScanTest extends TrivyTestSupport {
+    @Test
+    @Tag('release-integration')
+    void discoversCnpgPostgresWithContainerImagesUsingRealYq() {
+        String fixture = 'test/resources/fixtures/scan/trivy-vars/cnpg.yaml'
+        files['.pipeline/render/*.yaml'] = [fixture]
+        helper.registerAllowedMethod('sh', [Map]) { Map args ->
+            Process process = new ProcessBuilder('/bin/sh', '-c', args.script.toString()).start()
+            assertTrue(process.waitFor(10, TimeUnit.SECONDS), 'image discovery did not exit')
+            assertEquals(0, process.exitValue(), process.errorStream.getText('UTF-8'))
+            process.inputStream.getText('UTF-8')
+        }
+        def scanner = loadScript('vars/trivyImageScan.groovy')
+
+        cfg.upstreamImages = scanner.upstreamImages(cfg)
+        scanner.call(cfg, null)
+
+        assertEquals(['alpine/k8s:1.37.3', 'ghcr.io/cloudnative-pg/postgresql:17.4'],
+            cfg.upstreamImages)
+        assertScanCommands('image', 2)
+        assertEquals(['alpine/k8s:1.37.3', 'ghcr.io/cloudnative-pg/postgresql:17.4'],
+            scans('image').collect { shellArguments(it.script).last() })
+    }
+
     String builtRef(String prefix = 'ghcr.io/raulstechtips') {
         prefix + '/demo:1.2.3@sha256:' + ('a' * 64)
     }

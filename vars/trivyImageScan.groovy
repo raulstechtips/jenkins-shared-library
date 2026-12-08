@@ -51,7 +51,10 @@ List upstreamImages(Map cfg) {
     if (!rendered.isEmpty()) {
         String images
         container('tools') {
-            images = sh(script: 'yq eval-all \'.. | select(has("image")) | .image | select(tag == "!!str")\' ' +
+            images = sh(script: 'yq eval-all \'((.. | select(has("image")) | .image), ' +
+                '(.. | select(tag == "!!map") | ' +
+                'select(.apiVersion == "postgresql.cnpg.io/v1" and .kind == "Cluster") | .spec.imageName)) ' +
+                '| select(tag == "!!str")\' ' +
                 rendered.collect { ShellQuote.quote(it) }.join(' '), returnStdout: true)
         }
         images.readLines().each { String line ->
