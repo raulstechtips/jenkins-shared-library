@@ -19,19 +19,20 @@ import dev.raulstechtips.jenkins.helpers.RegistryCatalog
  * build NOT_BUILT and skips every stage after Checkout. Files under .pipeline/reports are archived. The build times out after 60 minutes
  * and builds do not run concurrently.
  *
- * The RELEASE_VERSION parameter (X.Y.Z, main only) starts a release run through releasePipeline.
+ * The RELEASE_VERSION parameter (X.Y.Z) starts a release run through releasePipeline. Only the
+ * platform-operations job Jobs/release may set it, on main (see releaseRequest). RELEASE_NOTES is the
+ * markdown that releasePipeline adds under the release heading in CHANGELOG.md.
  *
- * @throws error (fails the build) when RELEASE_VERSION is set on a branch other than main or on a
- *     pull request. Each step raises its own errors.
+ * @throws error (fails the build) when RELEASE_VERSION is set on a branch other than main, on a
+ *     pull request, or in a build that Jobs/release did not start. Each step raises its own errors.
  */
 def call() {
     def cfg = loadProjectConfig(type: 'cluster')
     cfg.podYaml = agentPodYaml(cfg)
     cfg.securityReports = []
-    cfg.releaseVersion = params.RELEASE_VERSION ?: ''
-    if (cfg.releaseVersion && (env.BRANCH_NAME != 'main' || env.CHANGE_ID)) {
-        error('RELEASE_VERSION is only allowed on the main job.')
-    }
+    Map release = releaseRequest()
+    cfg.releaseVersion = release.version
+    cfg.releaseNotes = release.notes
 
     cfg.buildKind = PipelineSteps.buildKind(env.BRANCH_NAME, env.CHANGE_ID, cfg.releaseVersion)
     cfg.nonMainBranch = env.BRANCH_NAME != 'main'
@@ -46,7 +47,9 @@ def call() {
         }
         parameters {
             string(name: 'RELEASE_VERSION', defaultValue: '',
-                description: 'X.Y.Z. Only on main. Empty = normal build.')
+                description: 'X.Y.Z. Set by Jobs/release. Empty = normal build.')
+            text(name: 'RELEASE_NOTES', defaultValue: '',
+                description: 'Markdown for the release section. Set by Jobs/release.')
         }
         stages {
             stage('Pipeline') {

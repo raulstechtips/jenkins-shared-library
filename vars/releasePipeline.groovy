@@ -11,15 +11,16 @@ import dev.raulstechtips.jenkins.helpers.ShellQuote
  * [Unreleased] when it exists, that the tag does not exist on origin, and that the version is higher than the
  * highest X.Y.Z tag on origin (0.0.0 when there is no release). The version file is not compared,
  * because on main it holds the last main build version. It then releases the changelog with
- * ChangelogUpdater, linking it to the highest X.Y.Z tag on origin, sets the new version in the
+ * ChangelogUpdater, linking it to the highest X.Y.Z tag on origin and adding cfg.releaseNotes under
+ * the release heading, sets the new version in the
  * applicable version files (charts/Chart.yaml and, for Java, gradle.properties), and the configured
  * chart image tag. A missing changelog is bootstrapped with an empty dated release.
  * The github-app credentials
  * are used only for git ls-remote, through the environment of that one process, and are never
  * stored. publish commits, tags and pushes the result after the artifact checks.
  *
- * @param cfg the loaded config. Reads releaseVersion, type, chartPresent and helm-image-tag-path,
- *     and sets version and releaseFiles.
+ * @param cfg the loaded config. Reads releaseVersion, releaseNotes, type, chartPresent and
+ *     helm-image-tag-path, and sets version and releaseFiles.
  * @throws error (fails the build) when a check fails or a git command fails
  * @throws IllegalArgumentException when origin is not a GitHub HTTPS or SSH URL
  */
@@ -59,7 +60,7 @@ void prepare(Map cfg) {
         }
         String date = sh(script: 'date -u +%Y-%m-%d', returnStdout: true).trim()
         writeFile(file: 'CHANGELOG.md',
-            text: updater.release(changelog, version, date, slug, latest))
+            text: updater.release(changelog, version, date, slug, latest, cfg.releaseNotes as String))
         List<String> releaseFiles = ['CHANGELOG.md']
         withEnv(["V=${version}".toString()]) {
             if (cfg.chartPresent) {

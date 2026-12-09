@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add `releaseJobPipeline` for the platform-operations job `Jobs/release`. It has an Active Choices drop-down list of the repositories whose `main` job has `RELEASE_VERSION`, `Major`, `Minor` and `Patch` radio buttons, and optional markdown `RELEASE_NOTES`. It bumps the highest `X.Y.Z` tag of the repository with the new `SemVer.bumpMajor` and `SemVer.bump`, then starts `raulstechtips/<repository>/main` with `RELEASE_VERSION` and `RELEASE_NOTES` and waits for it ([DEVSECOPS-238](https://raulstechtips.atlassian.net/browse/DEVSECOPS-238)).
+- Add the `RELEASE_NOTES` parameter to the cluster, language and release pipelines. `releasePipeline.prepare` puts the notes under the release heading in `CHANGELOG.md` through `ChangelogUpdater.release` ([DEVSECOPS-238](https://raulstechtips.atlassian.net/browse/DEVSECOPS-238)).
+
 ### Changed
+
+- A release run is allowed only when `Jobs/release` started the build. The new `releaseRequest` var reads `RELEASE_VERSION` and `RELEASE_NOTES` and stops any other release build, also a manual one on `main` ([DEVSECOPS-238](https://raulstechtips.atlassian.net/browse/DEVSECOPS-238)).
 
 - Build versions use one 5-character head commit hash. A pull request build no longer adds the base commit hash, and the Infisical release builds also use 5 characters. When the 5 characters are all digits and start with `0`, the `0` becomes the letter `o`, because SemVer does not allow a numeric pre-release part with a leading zero. Branch names are now `<type>/<KEY>[-<number>][-text]`, where `<KEY>` must be in `VersionCalculator.PROJECT_KEYS` (`DEVSECOPS`, `SWEALTH`) and the number is optional. The version has the type and the number, but not the key: `X.Y.Z-feature-243-abcde-7`, or `X.Y.Z-hotfix-abcde-7` without a number ([DEVSECOPS-243](https://raulstechtips.atlassian.net/browse/DEVSECOPS-243)).
 

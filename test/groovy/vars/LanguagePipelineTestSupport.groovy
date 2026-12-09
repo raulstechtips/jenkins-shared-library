@@ -80,6 +80,10 @@ abstract class LanguagePipelineTestSupport extends DeclarativePipelineTest {
         Script sharedPipeline = loadScript('vars/languageConfigurablePipeline.groovy')
         helper.registerAllowedMethod('loadProjectConfig', [Map], configLoader.&call)
         helper.registerAllowedMethod('agentPodYaml', [Map], podBuilder.&call)
+        helper.registerAllowedMethod('releaseRequest', [], loadScript('vars/releaseRequest.groovy').&call)
+        binding.getVariable('currentBuild').getBuildCauses = { String type ->
+            type == 'hudson.model.Cause$UpstreamCause' ? [[upstreamProject: 'Jobs/release']] : []
+        }
         helper.registerAllowedMethod('languageConfigurablePipeline', [Map], sharedPipeline.&call)
         helper.registerAllowedMethod('computeVersion', [Map], { Map cfg ->
             record('computeVersion', cfg)

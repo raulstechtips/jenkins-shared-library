@@ -15,6 +15,7 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
     private String versionFile
     private String author
     private List userCauses
+    private List upstreamCauses
     private String failingStep
     private boolean chartPresent
     private Map observedConfig
@@ -39,7 +40,11 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
         versionFile = '# version=ignored\nversion=0.1.0\nother.version=ignored\n'
         author = 'Raul Chakraborty'
         userCauses = []
+        upstreamCauses = [[upstreamProject: 'Jobs/release']]
         binding.getVariable('currentBuild').getBuildCauses = { String type ->
+            if (type == 'hudson.model.Cause$UpstreamCause') {
+                return upstreamCauses
+            }
             assertEquals('hudson.model.Cause$UserIdCause', type)
             userCauses
         }
@@ -119,6 +124,7 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
         helper.registerAllowedMethod('languageConfigurablePipeline', [Map], sharedPipeline.&call)
         helper.registerAllowedMethod('loadProjectConfig', [Map], configLoader.&call)
         helper.registerAllowedMethod('agentPodYaml', [Map], podBuilder.&call)
+        helper.registerAllowedMethod('releaseRequest', [], loadScript('vars/releaseRequest.groovy').&call)
         helper.registerAllowedMethod('computeVersion', [Map], { Map cfg ->
             record('computeVersion', cfg)
             versionCalculator.call(cfg)

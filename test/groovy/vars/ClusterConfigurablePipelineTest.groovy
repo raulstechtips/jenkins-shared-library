@@ -15,6 +15,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
     private String chartVersion
     private String author
     private List userCauses
+    private List upstreamCauses
     private String failingStep
     private boolean chartPresent
     private Map observedConfig
@@ -39,7 +40,11 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
         chartVersion = '1.2.0'
         author = 'Raul Chakraborty'
         userCauses = []
+        upstreamCauses = [[upstreamProject: 'Jobs/release']]
         binding.getVariable('currentBuild').getBuildCauses = { String type ->
+            if (type == 'hudson.model.Cause$UpstreamCause') {
+                return upstreamCauses
+            }
             assertEquals('hudson.model.Cause$UserIdCause', type)
             userCauses
         }
@@ -112,6 +117,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
         Script podBuilder = loadScript('vars/agentPodYaml.groovy')
         helper.registerAllowedMethod('loadProjectConfig', [Map], configLoader.&call)
         helper.registerAllowedMethod('agentPodYaml', [Map], podBuilder.&call)
+        helper.registerAllowedMethod('releaseRequest', [], loadScript('vars/releaseRequest.groovy').&call)
         helper.registerAllowedMethod('computeVersion', [Map], { Map cfg ->
             record('computeVersion', cfg)
             cfg.releaseVersion ?: '1.2.1-main-0067101-13'
@@ -379,6 +385,24 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
         assertFalse(calls*.name.contains('helmInstall'))
         assertNull(callNamed('helmCleanInstall').argument)
         assertEquals(1, agentEntries().count { it.contains('deployer') })
+        assertJobStatusSuccess()
+    }
+
+    @Test
+    void releaseVersionNotStartedByReleaseJobErrorsBeforePipeline() {
+        binding.getVariable('params').RELEASE_VERSION = '1.3.0'
+        upstreamCauses = [[upstreamProject: 'Jobs/other']]
+        def failure = assertThrows(IllegalArgumentException) { runPipeline() }
+        assertEquals('A release must be started from the platform-operations job Jobs/release.', failure.message)
+        assertNoPipeline()
+    }
+
+    @Test
+    void releaseRunPassesReleaseNotesToPrepare() {
+        binding.getVariable('params').RELEASE_VERSION = '1.3.0'
+        binding.getVariable('params').RELEASE_NOTES = 'Notes'
+        runPipeline()
+        assertEquals('Notes', observedConfig.releaseNotes)
         assertJobStatusSuccess()
     }
 
