@@ -26,6 +26,7 @@ The library validates the file and stops the build on any error.
 Flags in the file enable the steps.
 The library calculates the version, runs the scans, publishes the artifacts and deploys.
 A release run tags and pushes the release commit.
+Only the platform-operations job `Jobs/release` (`releaseJobPipeline()`) can start a release run. See [Release](#7-release).
 
 The separate `updateInfisicalAuthPipeline()` is a manual operational
 pipeline. It takes optional client ID, client secret and URL build parameters,
@@ -389,9 +390,9 @@ Every repository pipeline does these steps first, without a node:
 
 1. Load and validate the config with `loadProjectConfig`.
 2. Compose the pod YAML with `agentPodYaml`.
-3. Read `RELEASE_VERSION`. When it's set on a branch build or a PR build, the build stops with `RELEASE_VERSION is only allowed on the main job.`
+3. Read `RELEASE_VERSION` and `RELEASE_NOTES` with `releaseRequest`. When `RELEASE_VERSION` is set on a branch build or a PR build, the build stops with `RELEASE_VERSION is only allowed on the main job.` When `Jobs/release` did not start the build, it stops with `A release must be started from the platform-operations job Jobs/release.`
 
-Jenkins shows the `RELEASE_VERSION` parameter only after the first build of the job.
+Jenkins shows the `RELEASE_VERSION` and `RELEASE_NOTES` parameters only after the first build of the job.
 
 Every repository pipeline uses `agent none`, a 60 minute timeout, no concurrent builds, and keep 20 builds (10 with artifacts).
 All stages run inside one `Pipeline` stage on the main pod.
@@ -474,8 +475,8 @@ releaseConfigurablePipeline()
 ```
 
 The repo needs no `project-pipeline-config.yaml`. The pipeline does not read it.
-Before the `pipeline {}` block, it reads `RELEASE_VERSION` and stops on a branch or PR build with the same
-error as the other pipelines. It has one stage:
+Before the `pipeline {}` block, it reads `RELEASE_VERSION` and `RELEASE_NOTES` with `releaseRequest` and
+stops with the same errors as the other pipelines. It has one stage:
 
 1. `Release`. Only in a release run (`RELEASE_VERSION` set on `main`). Runs on a pod from the `generic`
    template with only the `tools` container. It runs `checkout scm`, sets the version as the build name, then
@@ -722,10 +723,16 @@ Examples:
 ### Run a release
 
 1. If `CHANGELOG.md` exists, make sure it has at least one `- ` bullet under `## [Unreleased]`. If it is missing, the release creates it.
-2. Open the `main` job of the repo in Jenkins.
-3. Click **Build with Parameters**.
-4. Set `RELEASE_VERSION` to the new version, for example `1.3.0`.
+2. Open **Jenkins > Jobs > Release > Build with Parameters**. The job comes from `pipelines/release.Jenkinsfile` in platform-operations and calls `releaseJobPipeline()`.
+3. Select the repository in `REPOSITORY`, and `Major`, `Minor` or `Patch` in `BUMP`.
+4. Optionally write markdown in `RELEASE_NOTES`. Use `###` or lower headings.
 5. Start the build.
+
+The job reads the highest `X.Y.Z` tag of the repository (`0.0.0` when there is no release) and increases the selected part by 1. `Major` and `Minor` set the lower parts to 0. Then it starts the repository `main` job with `RELEASE_VERSION` and `RELEASE_NOTES`, waits for it, and takes its result.
+
+`REPOSITORY` is an Active Choices list (plugin `uno-choice`). Its script lists the repositories in the `raulstechtips` folder whose `main` job has a `RELEASE_VERSION` parameter. The script runs outside the sandbox, so an administrator approves it one time in **Manage Jenkins > In-process Script Approval**. Before the approval, the list shows only an approval message.
+
+A repository `main` job that `Jobs/release` did not start cannot release. A manual **Build with Parameters** with `RELEASE_VERSION` fails before any pod starts.
 
 ### What happens
 
@@ -740,7 +747,7 @@ A failed check stops the build with the reason.
 
 Then `prepare` does these steps on the local clone:
 
-1. It moves the `[Unreleased]` entries under `## [<v>] - <YYYY-MM-DD>` (UTC date). Empty subsections of that release are removed.
+1. It moves the `[Unreleased]` entries under `## [<v>] - <YYYY-MM-DD>` (UTC date). Empty subsections of that release are removed. `RELEASE_NOTES`, when set, goes directly under that heading, before the subsections. Windows line endings in the notes become LF. Notes with a `#` or `##` heading fail the build.
 2. It adds a new empty `[Unreleased]` section with `### Added`, `### Changed` and `### Fixed`.
 3. It updates the compare links at the bottom. The previous version is the highest `X.Y.Z` tag on `origin`.
 4. It writes `<v>` to `charts/Chart.yaml` when the repo has a chart, and to `gradle.properties` for Java repos. A Java repo with a chart gets both updates. Upstream `appVersion` values are not changed.
@@ -766,7 +773,7 @@ If a release fails before the atomic source push succeeds, its release commit an
 
 1. Find the cause in the build log.
 2. Fix the cause on `main` with a normal PR, if a fix is needed.
-3. Start the release again with the same `RELEASE_VERSION`.
+3. Run `Jobs/release` again with the same `BUMP`. No tag was pushed, so it calculates the same version.
 
 When `main` moves during the release build, the atomic push is rejected.
 Then the build fails and nothing is tagged.

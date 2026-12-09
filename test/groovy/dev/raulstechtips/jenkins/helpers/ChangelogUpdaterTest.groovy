@@ -156,6 +156,34 @@ class ChangelogUpdaterTest {
     }
 
     @Test
+    void releaseNotesGoUnderTheReleaseHeadingBeforeTheSubsections() {
+        String text = HEAD + '## [Unreleased]\n\n### Added\n\n- thing\n\n[Unreleased]: old\n'
+        String notes = '\r\n\r\nThe **first** release.\r\n\r\n### Upgrade\r\n\r\n- Run the job.\r\n\r\n'
+        String expected = HEAD + FRESH + '## [1.0.0] - 2026-10-24\n\n' +
+            'The **first** release.\n\n### Upgrade\n\n- Run the job.\n\n' +
+            '### Added\n\n- thing\n\n' +
+            '[Unreleased]: https://github.com/o/r/compare/1.0.0...HEAD\n' +
+            '[1.0.0]: https://github.com/o/r/releases/tag/1.0.0\n'
+        assertEquals(expected, updater.release(text, '1.0.0', DATE, 'o/r', null, notes))
+    }
+
+    @Test
+    void emptyOrBlankReleaseNotesChangeNothing() {
+        String text = fixture('argocd-draft.md')
+        String plain = updater.release(text, '0.1.0', DATE, 'raulstechtips/argocd', null)
+        assertEquals(plain, updater.release(text, '0.1.0', DATE, 'raulstechtips/argocd', null, ''))
+        assertEquals(plain, updater.release(text, '0.1.0', DATE, 'raulstechtips/argocd', null, ' \n\n'))
+    }
+
+    @Test
+    void releaseNotesWithTopLevelHeadingsAreRejected() {
+        String text = fixture('argocd-draft.md')
+        assertThrows(IllegalArgumentException) { updater.release(text, '0.1.0', DATE, 'o/r', null, '## [9.9.9]') }
+        assertThrows(IllegalArgumentException) { updater.release(text, '0.1.0', DATE, 'o/r', null, 'x\n# Title') }
+        assertTrue(updater.release(text, '0.1.0', DATE, 'o/r', null, '#hashtag').contains('#hashtag'))
+    }
+
+    @Test
     void invalidArgumentsAreRejected() {
         String text = fixture('argocd-draft.md')
         assertThrows(IllegalArgumentException) { updater.release(text, '1.0', DATE, 'o/r', null) }

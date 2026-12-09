@@ -38,6 +38,22 @@ class SemVerTest {
     }
 
     @Test
+    void bumpsMajorAndResetsMinorAndPatch() {
+        assertEquals('2.0.0', SemVer.parse('1.9.7').bumpMajor().toString())
+        assertEquals('1.0.0', SemVer.parse('0.0.0').bumpMajor().toString())
+    }
+
+    @Test
+    void bumpSelectsThePart() {
+        def version = SemVer.parse('1.2.3')
+        assertEquals('2.0.0', version.bump('Major').toString())
+        assertEquals('1.3.0', version.bump('Minor').toString())
+        assertEquals('1.2.4', version.bump('Patch').toString())
+        assertThrows(IllegalArgumentException) { version.bump('patch') }
+        assertThrows(IllegalArgumentException) { version.bump(null) }
+    }
+
+    @Test
     void highestReleaseTagIgnoresPrefixPrereleaseAndPeeledTags() {
         String output = 'a\trefs/tags/1.2.0\nb\trefs/tags/1.9.0\nc\trefs/tags/1.9.0^{}\n' +
             'd\trefs/tags/1.9.9-rc1\ne\trefs/tags/v9.0.0\nf\trefs/tags/1.3.0\n' +

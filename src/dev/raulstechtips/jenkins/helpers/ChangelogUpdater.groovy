@@ -33,19 +33,24 @@ class ChangelogUpdater implements Serializable {
      * isoDate" with the old Unreleased subsections that have bullets. It replaces the [Unreleased]
      * link with a compare link from version to HEAD and adds a link for version: a compare link
      * from previousVersion, or a release tag link when there is no previous version. When there is
-     * no [Unreleased] link, both links are appended at the end. No other line changes.
+     * no [Unreleased] link, both links are appended at the end. Release notes, when given, go
+     * directly under the release heading, before the released subsections. No other line changes.
      *
      * @param text the current CHANGELOG.md content
      * @param version the release version, X.Y.Z
      * @param isoDate the release date, YYYY-MM-DD
      * @param repoSlug the GitHub repository, owner/repo
      * @param previousVersion the previous release, X.Y.Z, or null or empty for the first release
+     * @param notes markdown for the release section, or null or empty for none. CRLF and CR line
+     *     endings become LF, and leading and trailing blank lines are removed
      * @return the updated changelog text
      * @throws IllegalArgumentException when an argument has the wrong format, when text uses CRLF
-     *     line endings, or when there is no "## [Unreleased]" heading
+     *     line endings, when there is no "## [Unreleased]" heading, or when notes have a "# " or
+     *     "## " heading
      */
     @NonCPS
-    String release(String text, String version, String isoDate, String repoSlug, String previousVersion) {
+    String release(String text, String version, String isoDate, String repoSlug, String previousVersion,
+            String notes = null) {
         if (!(version ==~ /[0-9]+[.][0-9]+[.][0-9]+/)) {
             throw new IllegalArgumentException("version must be X.Y.Z, got: ${version}")
         }
@@ -60,6 +65,12 @@ class ChangelogUpdater implements Serializable {
             throw new IllegalArgumentException("previousVersion must be X.Y.Z or empty, got: ${previousVersion}")
         }
         checkLineEndings(text)
+        List<String> noteLines = trimBlank(splitLines((notes ?: '').replace('\r\n', '\n').replace('\r', '\n')))
+        for (String line : noteLines) {
+            if (line ==~ /^#{1,2}(\s.*)?$/) {
+                throw new IllegalArgumentException('Release notes must not have "# " or "## " headings; use "### " or lower')
+            }
+        }
 
         boolean endsWithNewline = text.endsWith('\n')
         List<String> lines = splitLines(text)
@@ -96,6 +107,10 @@ class ChangelogUpdater implements Serializable {
         out.addAll(FRESH_UNRELEASED.split('\n', -1).toList())
         out.add("## [${version}] - ${isoDate}")
         out.add('')
+        if (!noteLines.isEmpty()) {
+            out.addAll(noteLines)
+            out.add('')
+        }
         if (!body.isEmpty()) {
             out.addAll(body)
             out.add('')

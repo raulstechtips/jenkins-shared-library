@@ -306,6 +306,13 @@ class ReleasePipelineTest extends BasePipelineTest {
     }
 
     @Test
+    void releaseNotesGoUnderTheReleaseHeading() {
+        cfg.releaseNotes = 'Highlights of 1.10.0.'
+        step.prepare(cfg)
+        assertTrue(files['CHANGELOG.md'].contains('## [1.10.0] - 2026-10-24\n\nHighlights of 1.10.0.\n\n### Added'))
+    }
+
+    @Test
     void firstReleaseUsesTagLink() {
         tags = 'a\trefs/tags/v1.0.0\nb\trefs/tags/1.0.0-rc1\n'
         step.prepare(cfg)

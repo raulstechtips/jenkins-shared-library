@@ -49,6 +49,10 @@ class ReleaseConfigurablePipelineTest extends DeclarativePipelineTest {
         // Real pod builder: the release pod must hold only the tools container.
         Script podBuilder = loadScript('vars/agentPodYaml.groovy')
         helper.registerAllowedMethod('agentPodYaml', [Map], podBuilder.&call)
+        helper.registerAllowedMethod('releaseRequest', [], loadScript('vars/releaseRequest.groovy').&call)
+        binding.getVariable('currentBuild').getBuildCauses = { String type ->
+            type == 'hudson.model.Cause$UpstreamCause' ? [[upstreamProject: 'Jobs/release']] : []
+        }
         binding.setVariable('releasePipeline', [
             prepare: { Map cfg -> calls << [name: 'prepare', cfg: cfg] },
             publish: { Map cfg -> calls << [name: 'publish', cfg: cfg] }

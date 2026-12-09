@@ -54,6 +54,38 @@ class SemVer implements Serializable, Comparable<SemVer> {
     }
 
     /**
+     * Returns a new version with the major number increased by one and the minor and patch
+     * numbers set to 0.
+     *
+     * @return the bumped version
+     */
+    @NonCPS
+    SemVer bumpMajor() {
+        new SemVer(major + BigInteger.ONE, BigInteger.ZERO, BigInteger.ZERO)
+    }
+
+    /**
+     * Returns a new version with one part increased by one, as bumpMajor, bumpMinor or bumpPatch.
+     *
+     * @param part 'Major', 'Minor' or 'Patch'
+     * @return the bumped version
+     * @throws IllegalArgumentException when part is not 'Major', 'Minor' or 'Patch'
+     */
+    @NonCPS
+    SemVer bump(String part) {
+        switch (part) {
+            case 'Major':
+                return bumpMajor()
+            case 'Minor':
+                return bumpMinor()
+            case 'Patch':
+                return bumpPatch()
+            default:
+                throw new IllegalArgumentException("Bump must be Major, Minor or Patch, got: ${part}".toString())
+        }
+    }
+
+    /**
      * Returns the highest X.Y.Z tag in git ls-remote --tags output. Tags with a prefix or a
      * pre-release part, and peeled ^{} lines, are ignored.
      *
