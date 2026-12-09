@@ -188,7 +188,7 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
         assertEquals(false, observedConfig.chartPresent)
         assertEquals([], observedConfig.upstreamImages)
         assertNull(callNamed('upstreamImages'))
-        assertEquals('0.1.0-main-0067101-13', binding.getVariable('currentBuild').displayName)
+        assertEquals('0.1.0-main-o0671-13', binding.getVariable('currentBuild').displayName)
         assertEquals('jdk', callNamed('runBuildCommand').argument)
         assertEquals('jdk', callNamed('runTestCommand').argument)
         assertEquals(['project-pipeline-config.yaml', 'charts/Chart.yaml',
@@ -328,7 +328,7 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
         author = 'raulstechtips-jenkins[bot]'
         runPipeline()
         assertTrue(leafStages().contains('Build'))
-        assertEquals('0.1.0-feature-devsecops-34-0067101-13', observedConfig.version)
+        assertEquals('0.1.0-feature-34-o0671-13', observedConfig.version)
         assertJobStatusSuccess()
     }
 
@@ -336,12 +336,12 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
     void pullRequestDoesNotSkipOrDeploy() {
         deliveryConfig()
         binding.getVariable('env').CHANGE_ID = '42'
-        binding.getVariable('env').CHANGE_BRANCH = 'bugfix/ABC-1'
+        binding.getVariable('env').CHANGE_BRANCH = 'bugfix/SWEALTH-1'
         author = 'raulstechtips-jenkins[bot]'
         runPipeline()
         assertTrue(leafStages().contains('Build'))
         assertFalse(calls*.name.contains('argoDeploy'))
-        assertEquals('0.1.0-bugfix-abc-1-a1b2c3d-9f8e7d6-13', observedConfig.version)
+        assertEquals('0.1.0-bugfix-1-a1b2c-13', observedConfig.version)
         assertJobStatusSuccess()
     }
 

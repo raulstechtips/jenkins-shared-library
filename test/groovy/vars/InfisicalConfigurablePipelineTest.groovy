@@ -101,13 +101,13 @@ class InfisicalConfigurablePipelineTest extends DeclarativePipelineTest {
             'trivyImageScan', 'secobserveGate'], calls*.name)
         assertEquals(2, callNamed('secobserveGate').reportCount)
         assertEquals(['infisical'], callNamed('unpinAptPackages').argument)
-        assertEquals('v0.162.21-release-3e32d04-13', observedConfig.version)
-        assertEquals('v0.162.21-release-3e32d04-13', binding.getVariable('currentBuild').displayName)
+        assertEquals('v0.162.21-release-3e32d-13', observedConfig.version)
+        assertEquals('v0.162.21-release-3e32d-13', binding.getVariable('currentBuild').displayName)
         assertEquals(HEAD, observedConfig.gitCommit)
         assertEquals('https://github.com/raulstechtips/secrets-manager.git', observedConfig.gitUrl)
         assertEquals(['INFISICAL_PLATFORM_VERSION=${VERSION}', 'DD_GIT_COMMIT_SHA=${GIT_COMMIT}',
             'DD_GIT_REPOSITORY_URL=${GIT_URL}'], observedConfig['docker-image']['build-args'])
-        assertEquals('ghcr.io/raulstechtips/secrets-manager:v0.162.21-release-3e32d04-13@' + digest,
+        assertEquals('ghcr.io/raulstechtips/secrets-manager:v0.162.21-release-3e32d-13@' + digest,
             callNamed('trivyImageScan').argument)
         assertEquals([[artifacts: '.pipeline/reports/**', allowEmptyArchive: true]], archives)
         assertTrue(helper.callStack.any { it.methodName == 'timeout' && it.args[0] == [time: 180, unit: 'MINUTES'] })

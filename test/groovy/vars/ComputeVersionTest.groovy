@@ -45,7 +45,7 @@ class ComputeVersionTest extends BasePipelineTest {
 
     @Test
     void mainIncreasesMinorOfLatestReleaseTag() {
-        assertEquals('1.1.0-main-0067101-13', step.call([type: 'cluster']))
+        assertEquals('1.1.0-main-o0671-13', step.call([type: 'cluster']))
         assertEquals(1, latestCalls)
         assertEquals(['git rev-parse HEAD'], shells)
         assertEquals(0, revisionCalls)
@@ -54,7 +54,7 @@ class ComputeVersionTest extends BasePipelineTest {
     @Test
     void noReleaseTagStartsFromZero() {
         latest = null
-        assertEquals('0.1.0-main-0067101-13', step.call([type: 'cluster']))
+        assertEquals('0.1.0-main-o0671-13', step.call([type: 'cluster']))
     }
 
     @Test
@@ -62,15 +62,15 @@ class ComputeVersionTest extends BasePipelineTest {
         latest = '1.2.3'
         environment.BRANCH_NAME = 'feature/DEVSECOPS-70-x'
         environment.BUILD_NUMBER = '3'
-        assertEquals('1.3.0-feature-devsecops-70-0067101-3', step.call([type: 'java']))
+        assertEquals('1.3.0-feature-70-o0671-3', step.call([type: 'java']))
         assertEquals(['git rev-parse HEAD'], shells)
     }
 
     @Test
     void pullRequestUsesRevisionMetadataInsteadOfGit() {
-        environment.putAll([CHANGE_ID: '1', CHANGE_BRANCH: 'bugfix/ABC-1', BRANCH_NAME: 'PR-1', BUILD_NUMBER: '2'])
+        environment.putAll([CHANGE_ID: '1', CHANGE_BRANCH: 'bugfix/SWEALTH-1', BRANCH_NAME: 'PR-1', BUILD_NUMBER: '2'])
         latest = '1.2.0'
-        assertEquals('1.3.0-bugfix-abc-1-a1b2c3d-9f8e7d6-2', step.call([type: 'cluster']))
+        assertEquals('1.3.0-bugfix-1-a1b2c-2', step.call([type: 'cluster']))
         assertEquals([], shells)
         assertEquals(1, revisionCalls)
     }
@@ -87,6 +87,6 @@ class ComputeVersionTest extends BasePipelineTest {
     void invalidBranchFailsWithExactMessage() {
         environment.BRANCH_NAME = 'wip/test'
         def error = assertThrows(IllegalArgumentException) { step.call([type: 'cluster']) }
-        assertEquals('Branch "wip/test" must be <type>/<KEY>-<number>[-text]. The type must be feature, bugfix, hotfix or release. Example: feature/DEVSECOPS-54-argocd-chart.', error.message)
+        assertEquals('Branch "wip/test" must be <type>/<KEY>[-<number>][-text]. The type must be feature, bugfix, hotfix or release. The KEY must be one of: DEVSECOPS, SWEALTH. Example: feature/DEVSECOPS-54-argocd-chart.', error.message)
     }
 }
