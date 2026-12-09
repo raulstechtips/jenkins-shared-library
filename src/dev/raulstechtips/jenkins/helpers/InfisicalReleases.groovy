@@ -77,12 +77,13 @@ git update-ref "refs/remotes/origin/release/$TAG" HEAD
     }
 
     /**
-     * Returns the image version of a release branch build: TAG-release-HEAD7-BUILD.
+     * Returns the image version of a release branch build: TAG-release-HEAD5-BUILD. HEAD5 comes from
+     * VersionCalculator.shortHash.
      *
      * @param branch the branch name, release/vX.Y.Z
      * @param head the full head commit
      * @param buildNumber the Jenkins build number
-     * @return the version, for example v0.162.21-release-3e32d04-1
+     * @return the version, for example v0.162.21-release-3e32d-1
      * @throws IllegalArgumentException when the branch is not release/vX.Y.Z or head is not a commit
      */
     @NonCPS
@@ -95,7 +96,7 @@ git update-ref "refs/remotes/origin/release/$TAG" HEAD
         if (!(head ==~ /^[0-9a-f]{40}$/)) {
             throw new IllegalArgumentException("Head commit \"${head}\" must be 40 lowercase hex characters.".toString())
         }
-        "${tag}-release-${head.take(7)}-${buildNumber}".toString()
+        "${tag}-release-${VersionCalculator.shortHash(head)}-${buildNumber}".toString()
     }
 
     /**

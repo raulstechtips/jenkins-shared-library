@@ -21,7 +21,7 @@ class InfisicalReleasesTest {
 
     @Test
     void buildsImageVersionFromBranchHeadAndBuild() {
-        assertEquals('v0.162.21-release-3e32d04-1', InfisicalReleases.imageVersion('release/v0.162.21', HEAD, '1'))
+        assertEquals('v0.162.21-release-3e32d-1', InfisicalReleases.imageVersion('release/v0.162.21', HEAD, '1'))
     }
 
     @Test

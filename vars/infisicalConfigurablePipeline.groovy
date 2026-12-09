@@ -10,8 +10,8 @@ import dev.raulstechtips.jenkins.helpers.RegistryCatalog
  * security gate. The Trivy scans run when trivy-scan is true. The image build runs when
  * build-docker-image is true. There are no unit tests, Helm steps or deploys.
  *
- * The version is TAG-release-HEAD7-BUILD, from the branch name, the head commit and the build
- * number, for example v0.162.21-release-3e32d04-1. Any other branch, and every pull request,
+ * The version is TAG-release-HEAD5-BUILD, from the branch name, the head commit and the build
+ * number, for example v0.162.21-release-3e32d-1. Any other branch, and every pull request,
  * fails at Checkout. The image build runs on the builder-large agent, whose Kaniko container
  * requests 10Gi of memory with a 12Gi limit, and the build times out after 180 minutes.
  *

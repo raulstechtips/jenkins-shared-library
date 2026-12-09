@@ -448,8 +448,8 @@ The same stages as the java pipeline, with these differences:
 
 For `raulstechtips/secrets-manager` only. It loads the config with the cluster shape and runs:
 
-1. `Checkout`. The version is `<tag>-release-<head7>-<build number>` from the branch
-   `release/<tag>`, for example `v0.162.21-release-3e32d04-1`. Any other branch and every
+1. `Checkout`. The version is `<tag>-release-<hash5>-<build number>` from the branch
+   `release/<tag>`, for example `v0.162.21-release-3e32d-1`. Any other branch and every
    pull request fail here.
 2. `Unpin apt packages`. In the workspace copy of `docker-image.dockerfile`, each
    `package=version` argument of an `apt-get install` command becomes `package`, except
@@ -685,28 +685,35 @@ The build kind sets the format:
 
 | Build kind | Condition | Format |
 | --- | --- | --- |
-| PR | `CHANGE_ID` is set | `<base>-<type>-<key>-<head7>-<base7>-<n>` |
-| main | `BRANCH_NAME` is `main` | `<base>-main-<sha7>-<n>` |
-| branch | any other branch | `<base>-<type>-<key>-<sha7>-<n>` |
+| PR | `CHANGE_ID` is set | `<base>-<type>[-<number>]-<hash5>-<n>` |
+| main | `BRANCH_NAME` is `main` | `<base>-main-<hash5>-<n>` |
+| branch | any other branch | `<base>-<type>[-<number>]-<hash5>-<n>` |
 | release | `RELEASE_VERSION` is set | `RELEASE_VERSION`, unchanged |
 
 - `<n>` is `BUILD_NUMBER`.
-- `<sha7>` is the first 7 characters of `git rev-parse HEAD`.
-- A PR build reads `<head7>` and `<base7>` from the PR head and base commits with `scmRevision`. It doesn't use the merge commit. When Jenkins has no PR revision, the build stops with `Cannot read the PR head and base commits from the build.`
+- `<hash5>` is the first 5 characters of the head commit. When these 5 characters are all digits and start with `0`, the `0` becomes the letter `o` (`01234` becomes `o1234`), because SemVer does not allow a numeric pre-release part with a leading zero.
+- A push build reads the head commit with `git rev-parse HEAD`.
+- A PR build reads the PR head commit with `scmRevision`. It doesn't use the merge commit. When Jenkins has no PR revision, the build stops with `Cannot read the PR head and base commits from the build.`
 
-A branch name (or `CHANGE_BRANCH` for a PR) must match `^(feature|bugfix|hotfix|release)/([A-Z][A-Z0-9]*-[0-9]+)(-.*)?$`.
-The `<type>` is the first group.
-The `<key>` is the second group in lower case.
-Any other name stops the build with this error: `Branch "<name>" must be <type>/<KEY>-<number>[-text]. The type must be feature, bugfix, hotfix or release. Example: feature/DEVSECOPS-54-argocd-chart.`
+A branch name (or `CHANGE_BRANCH` for a PR) must be `<type>/<KEY>[-<number>][-text]`:
+
+- `<type>` is `feature`, `bugfix`, `hotfix` or `release`.
+- `<KEY>` is a board key from `VersionCalculator.PROJECT_KEYS`: `DEVSECOPS` or `SWEALTH`. To add a board, add its key to that list.
+- `<number>` is optional. It counts only when it is a whole part between `-` characters, so `hotfix/DEVSECOPS-2fa-fix` has no number.
+
+The version has the `<type>` and the `<number>`. It does not have the `<KEY>`.
+Any other name stops the build with this error: `Branch "<name>" must be <type>/<KEY>[-<number>][-text]. The type must be feature, bugfix, hotfix or release. The KEY must be one of: DEVSECOPS, SWEALTH. Example: feature/DEVSECOPS-54-argocd-chart.`
 
 Examples:
 
 | Latest release tag | Build | Result |
 | --- | --- | --- |
-| none | `main`, SHA `0067101`, build 13 | `0.1.0-main-0067101-13` |
-| `1.0.0` | `main`, SHA `0067101`, build 13 | `1.1.0-main-0067101-13` |
-| `1.2.0` | branch `feature/DEVSECOPS-70-x`, SHA `e4f5a6b`, build 3 | `1.3.0-feature-devsecops-70-e4f5a6b-3` |
-| `1.2.0` | PR from `bugfix/ABC-1`, head `a1b2c3d`, base `9f8e7d6`, build 2 | `1.3.0-bugfix-abc-1-a1b2c3d-9f8e7d6-2` |
+| none | `main`, SHA `a1b2c3d`, build 13 | `0.1.0-main-a1b2c-13` |
+| `1.0.0` | `main`, SHA `0067101`, build 13 | `1.1.0-main-o0671-13` |
+| `1.2.0` | branch `feature/DEVSECOPS-70-x`, SHA `e4f5a6b`, build 3 | `1.3.0-feature-70-e4f5a-3` |
+| `1.2.0` | branch `hotfix/SWEALTH-login-timeout`, SHA `e4f5a6b`, build 3 | `1.3.0-hotfix-e4f5a-3` |
+| `1.2.0` | PR from `bugfix/SWEALTH-1`, head `a1b2c3d`, build 2 | `1.3.0-bugfix-1-a1b2c-2` |
+| `1.2.0` | branch `feature/ABC-1` | error: branch name |
 | `1.2.0` | branch `wip/test` | error: branch name |
 | any | release run with `RELEASE_VERSION=1.3.0` | `1.3.0` |
 
