@@ -172,6 +172,8 @@ project-config:
   project-description: "Helm chart that installs Argo CD in the cluster"
   project-namespace: argocd
   publish-targets: [ghcr]
+  argo-deploy-targets: [argocd]
+  argo-release-targets: [argocd]
   pipeline-steps:
     helm-test: true
     unit-test: false
@@ -285,14 +287,15 @@ The table shows each key under `project-config`.
 
 | Key | Type | Default | Rules |
 | --- | --- | --- | --- |
-| `project-name` | string | none | Required. Must match `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`. Maximum 53 characters. The library uses it as the Helm release name, the default image name and, when `argo-deploy-targets` is empty, the Argo file name `argo/dev/<project-name>.yaml`. |
+| `project-name` | string | none | Required. Must match `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`. Maximum 53 characters. The library uses it as the Helm release name, the default image name and in the name of the prod pull request branch. |
 | `project-description` | string | `""` | Optional. The build description shows it. |
 | `project-namespace` | string | null | Must match the `project-name` pattern when set. Required when `helm-install` or `helm-clean-install` is true. |
 | `publish-targets` | list of `ghcr`, `harbor` | `[]` | No duplicates. Must not be empty when `build-docker-image` or `helm-package-upload` is true. |
 | `test-command` | string | null | Required (not blank) when `unit-test` is true. One shell string. The library runs it with `sh` from the repo root. |
 | `build-command` | string | null | Java, python and node pipelines only. Required (not blank) when `build` is true. One shell string, run with `sh` from the repo root. |
 | `helm-overrides` | list of string | `[]` | Each item must be a non-empty path relative to `charts/`. The library passes each path as `-f <path>` to `helm upgrade -i` from `charts/`, in list order. It also renders and, with `helm-test`, lints the combined overrides in that same order. |
-| `argo-deploy-targets` | list of string | `[]` | Each item must match the `project-name` pattern. Maximum 53 characters. No duplicates. When the list isn't empty, `argoDeploy` uses only these names, and not `project-name`. See [Argo deploy targets](#argo-deploy-targets). |
+| `argo-deploy-targets` | list of string | `[]` | Each item must match the `project-name` pattern. Maximum 53 characters. No duplicates. The dev apps `argo/dev/<name>.yaml` that a `main` build updates. When the list is empty, nothing is updated. See [Argo deploy targets](#argo-deploy-targets). |
+| `argo-release-targets` | list of string | `[]` | The same rules as `argo-deploy-targets`. The prod apps `argo/prod/<name>.yaml` that a release run updates through pull requests. When the list is empty, nothing is updated. See [Argo deploy targets](#argo-deploy-targets). |
 | `secobserve-url` | string | `https://sec.prod.raulstechtips.dev` | SecObserve base URL. |
 | `secobserve-credentials-id` | string | `jenkins-secobserve` | Jenkins secret-text credential containing the SecObserve API token. |
 | `security-gate-fail` | boolean | `false` | A failed SecObserve gate marks only the gate stage unstable and continues, while the separate GitHub check fails. Set `true` to fail the build and block chart version updates, release publication and Argo deployment. Operational errors always fail. |
@@ -309,8 +312,8 @@ A relative path is not blank, doesn't start with `/` and has no `..` part.
 
 ### Argo deploy targets
 
-Use `argo-deploy-targets` when the Argo file names in `cluster-config` aren't the same as `project-name`, or when one chart deploys more than one app.
-Example for the `gha-runners` chart, which deploys two apps:
+`argo-deploy-targets` lists the dev apps and `argo-release-targets` lists the prod apps that use the chart. A target name is the Argo file name in `cluster-config` without `.yaml`. There is no default target. When `argo-deploy` is true and the list for the build is empty, `argoDeploy` logs one line and changes nothing.
+Example for the `gha-runners` chart, which deploys two dev apps:
 
 ```yaml
 project-config:
@@ -324,16 +327,16 @@ project-config:
 
 `argoDeploy` does these steps:
 
-1. It makes the list of targets. When `argo-deploy-targets` is empty, the only target is `project-name`.
-2. It checks every target file `argo/dev/<name>.yaml` before it makes a commit. Each file must exist and must have a source whose `chart` is the name in `charts/Chart.yaml`. When one file fails this check, the build fails and nothing is committed.
+1. It selects the targets. A `main` build uses `argo-deploy-targets` and the files `argo/dev/<name>.yaml`. A release run uses `argo-release-targets` and the files `argo/prod/<name>.yaml`. A release run doesn't change `argo/dev`.
+2. It checks every target file. Each file must exist and must have exactly one source whose `chart` is the name in `charts/Chart.yaml`. A target that fails this check is a bad target. The step skips it and updates the other targets.
 3. It skips a target when its file already has the version.
-4. For each other target, in list order, it sets `targetRevision` of the chart source to the version and commits only that file to `main`. The author is `raulstechtips-jenkins[bot]`. The message is `deploy(<name>): dev <version>`, with the Jenkins build URL in the body.
-5. It pushes all the commits to `cluster-config` `main` in one push. No PR is opened.
-6. When `main` moved and the push is rejected, it fetches `main` again, makes the commits again and pushes. After 3 rejected pushes, the build fails.
+4. For each other target, in list order, it sets `targetRevision` of the chart source to the version and commits only that file. The author is `raulstechtips-jenkins[bot]`. The message is `deploy(<name>): dev <version>` or `deploy(<name>): prod <version>`, with the Jenkins build URL in the body.
+5. Dev: it pushes all the commits to `cluster-config` `main` in one push. No PR is opened. When `main` moved and the push is rejected, it fetches `main` again, makes the commits again and pushes. After 3 rejected pushes, the build fails.
+6. Prod: for each target it pushes the branch `release/<project-name>-<name>-<version>`, made from `main`, and opens one pull request to `main`. It never pushes to `main` and never merges. A failed branch push or pull request fails the build.
+7. When there is a bad target, the stage is `UNSTABLE` with one warning that lists every bad target. The build result stays `SUCCESS`.
 
-The step changes only the files in `argo/dev`.
-The GitHub App must be on the bypass list of the `cluster-config` `main` ruleset.
-Argo CD Applications with automatic sync deploy the new version at once.
+The GitHub App must be on the bypass list of the `cluster-config` `main` ruleset for the dev push, and must be able to open pull requests for prod.
+Argo CD Applications with automatic sync deploy the new version at once. For prod, that happens when you merge the pull request.
 
 ### Validation rules
 
