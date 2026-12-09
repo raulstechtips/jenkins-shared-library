@@ -296,6 +296,7 @@ The table shows each key under `project-config`.
 | `helm-overrides` | list of string | `[]` | Each item must be a non-empty path relative to `charts/`. The library passes each path as `-f <path>` to `helm upgrade -i` from `charts/`, in list order. It also renders and, with `helm-test`, lints the combined overrides in that same order. |
 | `argo-deploy-targets` | list of string | `[]` | Each item must match the `project-name` pattern. Maximum 53 characters. No duplicates. The dev apps `argo/dev/<name>.yaml` that a `main` build updates. When the list is empty, nothing is updated. See [Argo deploy targets](#argo-deploy-targets). |
 | `argo-release-targets` | list of string | `[]` | The same rules as `argo-deploy-targets`. The prod apps `argo/prod/<name>.yaml` that a release run updates through pull requests. When the list is empty, nothing is updated. See [Argo deploy targets](#argo-deploy-targets). |
+| `argo-all-chart-sources` | boolean | `false` | When `true`, `argoDeploy` updates every source with the chart in each target file, not exactly one. Example: `infisical-gateway`, where one Argo app has one source for each gateway. |
 | `secobserve-url` | string | `https://sec.prod.raulstechtips.dev` | SecObserve base URL. |
 | `secobserve-credentials-id` | string | `jenkins-secobserve` | Jenkins secret-text credential containing the SecObserve API token. |
 | `security-gate-fail` | boolean | `false` | A failed SecObserve gate marks only the gate stage unstable and continues, while the separate GitHub check fails. Set `true` to fail the build and block chart version updates, release publication and Argo deployment. Operational errors always fail. |
@@ -328,7 +329,7 @@ project-config:
 `argoDeploy` does these steps:
 
 1. It selects the targets. A `main` build uses `argo-deploy-targets` and the files `argo/dev/<name>.yaml`. A release run uses `argo-release-targets` and the files `argo/prod/<name>.yaml`. A release run doesn't change `argo/dev`.
-2. It checks every target file. Each file must exist and must have exactly one source whose `chart` is the name in `charts/Chart.yaml`. A target that fails this check is a bad target. The step skips it and updates the other targets.
+2. It checks every target file. Each file must exist and must have exactly one source whose `chart` is the name in `charts/Chart.yaml`. With `argo-all-chart-sources: true`, the file must have at least one such source, and the step updates all of them. A target that fails this check is a bad target. The step skips it and updates the other targets.
 3. It skips a target when its file already has the version.
 4. For each other target, in list order, it sets `targetRevision` of the chart source to the version and commits only that file. The author is `raulstechtips-jenkins[bot]`. The message is `deploy(<name>): dev <version>` or `deploy(<name>): prod <version>`, with the Jenkins build URL in the body.
 5. Dev: it pushes all the commits to `cluster-config` `main` in one push. No PR is opened. When `main` moved and the push is rejected, it fetches `main` again, makes the commits again and pushes. After 3 rejected pushes, the build fails.

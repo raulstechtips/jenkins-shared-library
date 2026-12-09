@@ -221,14 +221,54 @@ class ArgoDeployTest extends BasePipelineTest {
         assertFalse(ran('git push'))
     }
 
+    private void useTwoChartSources(String secondRevision) {
+        fixture = fixture.replace('    - repoURL: https://github.com/raulstechtips/cluster-config.git',
+            '    - repoURL: ghcr.io/raulstechtips/charts\n      chart: jenkins\n      targetRevision: ' + secondRevision + '\n' +
+            '    - repoURL: https://github.com/raulstechtips/cluster-config.git')
+    }
+
+    @Test
+    void allChartSourcesUpdatesEverySourceWithTheChart() {
+        useTwoChartSources('1.0.0-main-0067101-13')
+        cfg['argo-all-chart-sources'] = true
+        numstat = '2\t2\targo/dev/jenkins.yaml\n'
+        deploy()
+        assertNull(stageResult)
+        assertEquals(1, all('yq -i').size())
+        assertEquals('deploy(jenkins): dev ' + cfg.version, command('git commit').env.TITLE)
+        assertEquals(1, all('git push').size())
+    }
+
+    @Test
+    void allChartSourcesExpectsOnlyOutdatedSourcesToChange() {
+        useTwoChartSources(cfg.version)
+        cfg['argo-all-chart-sources'] = true
+        deploy()
+        assertEquals(1, all('git commit').size())
+        numstat = '2\t2\targo/dev/jenkins.yaml\n'
+        commands.clear()
+        def failure = assertThrows(IllegalArgumentException) { deploy() }
+        assertTrue(failure.message.startsWith('Expected exactly 1 targetRevision change(s) in argo/dev/jenkins.yaml'))
+        assertFalse(ran('git commit'))
+    }
+
+    @Test
+    void allChartSourcesSkipsWhenEverySourceIsAtVersion() {
+        useTwoChartSources(cfg.version)
+        fixture = fixture.replace('1.0.0-main-0067101-13', cfg.version)
+        cfg['argo-all-chart-sources'] = true
+        deploy()
+        assertTrue(logs.contains('argo/dev/jenkins.yaml is already at ' + cfg.version + '. No commit.'))
+        assertFalse(ran('git commit'))
+    }
+
     @Test
     void warnsWhenMoreThanOneSourceUsesTheChart() {
-        fixture = fixture.replace('    - repoURL: https://github.com/raulstechtips/cluster-config.git',
-            '    - repoURL: ghcr.io/raulstechtips/charts\n      chart: jenkins\n      targetRevision: 1.0.0-main-0067101-13\n' +
-            '    - repoURL: https://github.com/raulstechtips/cluster-config.git')
+        useTwoChartSources('1.0.0-main-0067101-13')
         deploy()
         assertEquals('UNSTABLE', stageResult)
-        assertEquals('Argo deploy skipped bad argo-deploy-targets:\nMore than one source with chart jenkins in argo/dev/jenkins.yaml', warning)
+        assertEquals('Argo deploy skipped bad argo-deploy-targets:\nMore than one source with chart jenkins in argo/dev/jenkins.yaml. ' +
+            'Set argo-all-chart-sources to update all of them.', warning)
         assertFalse(ran('yq -i'))
         assertFalse(ran('git push'))
     }

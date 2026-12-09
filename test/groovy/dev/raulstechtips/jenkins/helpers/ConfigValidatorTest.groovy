@@ -17,7 +17,7 @@ class ConfigValidatorTest {
         Object raw = fixture(name)
         Map cfg = ConfigValidator.validate(raw, type)
         Set expected = ['project-name', 'project-description', 'project-namespace',
-            'publish-targets', 'test-command', 'helm-overrides', 'argo-deploy-targets', 'argo-release-targets', 'secobserve-url',
+            'publish-targets', 'test-command', 'helm-overrides', 'argo-deploy-targets', 'argo-release-targets', 'argo-all-chart-sources', 'secobserve-url',
             'secobserve-credentials-id', 'security-gate-fail',
             'helm-image-tag-path', 'docker-image', 'pipeline-steps'] as Set
         if (type in ['java', 'python', 'node']) {
@@ -297,6 +297,7 @@ class ConfigValidatorTest {
         assertEquals([], cfg['helm-overrides'])
         assertEquals([], cfg['argo-deploy-targets'])
         assertEquals([], cfg['argo-release-targets'])
+        assertEquals(false, cfg['argo-all-chart-sources'])
         assertEquals(false, cfg['security-gate-fail'])
         assertEquals('https://sec.prod.raulstechtips.dev', cfg['secobserve-url'])
         assertEquals('jenkins-secobserve', cfg['secobserve-credentials-id'])
