@@ -508,6 +508,8 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
     void strictSecurityGateAllowsInstallAfterPublishingBothArtifacts() {
         deliveryConfig()
         featureBranch()
+        configText = configText.replace('  pipeline-steps:',
+            '  security-gate-fail: true\n  pipeline-steps:')
         gateRejected = true
         assertThrows(IllegalArgumentException) { runPipeline() }
         assertEquals(4, callNamed('secobserveGate').reportCount)
@@ -527,6 +529,8 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
             }
             deliveryConfig()
             binding.getVariable('params').RELEASE_VERSION = version
+            configText = configText.replace('  pipeline-steps:',
+                '  security-gate-fail: true\n  pipeline-steps:')
             gateRejected = true
             assertThrows(IllegalArgumentException) { runPipeline() }
             assertNotNull(callNamed('helmPackageUpload'))

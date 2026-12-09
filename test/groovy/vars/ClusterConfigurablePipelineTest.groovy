@@ -548,6 +548,8 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
     @Test
     void strictSecurityGateRunsAfterPublicationAndPreventsMainDelivery() {
         configText = fixture('jenkins')
+        configText = configText.replace('  pipeline-steps:',
+            '  security-gate-fail: true\n  pipeline-steps:')
         gateRejected = true
         assertThrows(IllegalArgumentException) { runPipeline() }
         assertEquals(4, callNamed('secobserveGate').reportCount)
@@ -572,6 +574,8 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
             } else {
                 featureBranch()
             }
+            configText = configText.replace('  pipeline-steps:',
+                '  security-gate-fail: true\n  pipeline-steps:')
             gateRejected = true
             assertThrows(IllegalArgumentException) { runPipeline() }
             assertNotNull(callNamed('helmPackageUpload'))

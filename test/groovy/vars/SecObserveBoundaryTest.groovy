@@ -126,7 +126,8 @@ class SecObserveBoundaryTest extends SecObserveGateTestSupport {
     }
 
     @Test
-    void defaultModeFailsOnFalseGate() {
+    void explicitStrictModeFailsOnFalseGate() {
+        cfg['security-gate-fail'] = true
         product()
         imported()
         gate(false)

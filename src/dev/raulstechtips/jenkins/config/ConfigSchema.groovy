@@ -41,7 +41,7 @@ class ConfigSchema implements Serializable {
             'argo-deploy-targets': [type: 'list', defaultValue: []],
             'secobserve-url': [type: 'string', defaultValue: 'https://sec.prod.raulstechtips.dev'],
             'secobserve-credentials-id': [type: 'string', defaultValue: 'jenkins-secobserve'],
-            'security-gate-fail': [type: 'boolean', defaultValue: true],
+            'security-gate-fail': [type: 'boolean', defaultValue: false],
             'helm-image-tag-path': [type: 'string', defaultValue: ''],
             'docker-image': [type: 'map', children: [
                 name: [type: 'string', defaultValue: null],

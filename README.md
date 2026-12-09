@@ -295,7 +295,7 @@ The table shows each key under `project-config`.
 | `argo-deploy-targets` | list of string | `[]` | Each item must match the `project-name` pattern. Maximum 53 characters. No duplicates. When the list isn't empty, `argoDeploy` uses only these names, and not `project-name`. See [Argo deploy targets](#argo-deploy-targets). |
 | `secobserve-url` | string | `https://sec.prod.raulstechtips.dev` | SecObserve base URL. |
 | `secobserve-credentials-id` | string | `jenkins-secobserve` | Jenkins secret-text credential containing the SecObserve API token. |
-| `security-gate-fail` | boolean | `true` | A failed SecObserve gate fails the build and blocks chart version updates, release publication and Argo deployment. Set `false` to mark only the gate stage unstable and continue. Operational errors always fail. |
+| `security-gate-fail` | boolean | `false` | A failed SecObserve gate marks only the gate stage unstable and continues, while the separate GitHub check fails. Set `true` to fail the build and block chart version updates, release publication and Argo deployment. Operational errors always fail. |
 | `docker-image` | map | see the child keys | Allowed child keys: `name`, `dockerfile`, `context`, `build-args`. |
 | `docker-image.name` | string | value of `project-name` | Must match `^[a-z0-9]+([._-][a-z0-9]+)*$`. The library checks the pattern only when `build-docker-image` is true. |
 | `docker-image.dockerfile` | string | `Dockerfile` | Must be a non-empty path relative to the repo root. |
@@ -518,17 +518,18 @@ whose standard thresholds are zero Critical and zero High findings. Jenkins does
 severities to make its own vulnerability decision.
 
 Helm clean install and Helm install run before the gate on non-main branches, so a failed
-gate does not prevent those dev/test deployments. By default, a failed gate fails the build
-and blocks Update chart version, Release and Argo deploy. For an advisory repository, set:
+gate does not prevent those dev/test deployments. By default, a failed gate marks only
+the gate stage unstable. The overall build remains successful if its other stages succeed,
+and deployment continues. To fail the build and block Update chart version, Release and
+Argo deploy when the gate fails, set:
 
 ```yaml
 project-config:
   project-name: example
-  security-gate-fail: false
+  security-gate-fail: true
 ```
 
-This marks only the gate stage unstable. The overall build remains successful if its other
-stages succeed, and deployment continues. Published artifacts remain available in either mode.
+An explicit `false` keeps advisory behavior. Published artifacts remain available in either mode.
 Scanner errors, missing or invalid reports, failed imports, unreadable gates and disabled
 gates always fail the build, including in advisory mode.
 
