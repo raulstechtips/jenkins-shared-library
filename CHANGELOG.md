@@ -9,82 +9,130 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add `releaseJobPipeline` for the platform-operations job `Jobs/release`. It has an Active Choices drop-down list of the repositories whose `main` job has `RELEASE_VERSION`, `Major`, `Minor` and `Patch` radio buttons, and optional markdown `RELEASE_NOTES`. It bumps the highest `X.Y.Z` tag of the repository with the new `SemVer.bumpMajor` and `SemVer.bump`, then starts `raulstechtips/<repository>/main` with `RELEASE_VERSION` and `RELEASE_NOTES` and waits for it ([DEVSECOPS-238](https://raulstechtips.atlassian.net/browse/DEVSECOPS-238)).
-- Add the `RELEASE_NOTES` parameter to the cluster, language and release pipelines. `releasePipeline.prepare` puts the notes under the release heading in `CHANGELOG.md` through `ChangelogUpdater.release` ([DEVSECOPS-238](https://raulstechtips.atlassian.net/browse/DEVSECOPS-238)).
+- [DEVSECOPS-238](https://raulstechtips.atlassian.net/browse/DEVSECOPS-238)
+  - Add `releaseJobPipeline` for the platform-operations job `Jobs/release`. It has an Active Choices drop-down list of the repositories whose `main` job has `RELEASE_VERSION`, `Major`, `Minor` and `Patch` radio buttons, and optional markdown `RELEASE_NOTES`. It bumps the highest `X.Y.Z` tag of the repository with the new `SemVer.bumpMajor` and `SemVer.bump`, then starts `raulstechtips/<repository>/main` with `RELEASE_VERSION` and `RELEASE_NOTES` and waits for it.
+  - Add the `RELEASE_NOTES` parameter to the cluster, language and release pipelines. `releasePipeline.prepare` puts the notes under the release heading in `CHANGELOG.md` through `ChangelogUpdater.release`.
+
+- [DEVSECOPS-242](https://raulstechtips.atlassian.net/browse/DEVSECOPS-242)
+  - Publish a separate `SecObserve security gate` GitHub check with the branch or PR result, including a failed check in advisory mode without changing the build policy.
+ 
+- [DEVSECOPS-219](https://raulstechtips.atlassian.net/browse/DEVSECOPS-219)
+  - Add `releaseConfigurablePipeline()` for repos that only need the release, for example the Terraform and Packer module repos. It reads no config file. With `RELEASE_VERSION` on `main` it releases `CHANGELOG.md`, commits `release: X.Y.Z` and pushes `main` and the tag `X.Y.Z` from a pod with only the `tools` container. Push and PR builds skip the release stage before any agent starts and end with success.
+
+- [DEVSECOPS-208](https://raulstechtips.atlassian.net/browse/DEVSECOPS-208)
+  - Add `infisicalConfigurablePipeline()` for the Infisical fork. It builds only `release/vX.Y.Z` branches, with the version `<tag>-release-<head7>-<build number>`, removes the apt version pins from the image Dockerfile in the workspace (the Infisical CLI pin stays), runs the Trivy Dockerfile and image scans, and builds with Kaniko on the `builder-large` agent (10Gi memory request, 12Gi limit, from the `jenkins` chart). The build times out after 180 minutes.
+  - Add `infisicalReleaseSyncPipeline(mode:, schedule:)` with the `MODE` parameter `next` or `all` (default from `mode`) and an optional cron `schedule`. It creates the missing `release/vX.Y.Z` branches in `raulstechtips/secrets-manager` from the upstream Infisical tags, and cherry-picks the commits of the previous release branch with `infisical-release-jenkins[bot]` as committer.
+  - Add the optional `docker-image.build-args` list. Each `NAME=VALUE` entry becomes a Kaniko `--build-arg`, with the placeholders `${VERSION}`, `${GIT_COMMIT}` and `${GIT_URL}`. The cluster and language pipelines now record the checked-out commit and repo URL for these placeholders.
+
+- [DEVSECOPS-193](https://raulstechtips.atlassian.net/browse/DEVSECOPS-193)
+  - Add `createMinioBucketPipeline()` to create the MinIO bucket `NAME-ENVIRONMENT` with `ro` and `rw` users, policies and access keys. The keys go to Infisical under `/minio/users`. A second run changes nothing
+  - Add `createMinioUserPipeline()` to create MinIO users and policies for the `BUCKETS` list, with the access keys in Infisical.
+  - Add `rotateMinioKeysPipeline()` to create a new access key, write it to Infisical and remove the old keys.
+  - Add `deleteMinioUserPipeline()` to remove the MinIO users, policies, access keys and Infisical folders after `CONFIRM_NAME` matches. The bucket stays.
+  - Add extensible MinIO access levels. A new level needs one JSON template in `resources/dev/raulstechtips/jenkins/minio/policies/` and one line in `levels.yaml`, with no code change.
+
+- [SWEALTH-333](https://raulstechtips.atlassian.net/browse/SWEALTH-333)
+  - Add `pythonConfigurablePipeline()` and `nodeConfigurablePipeline()`, which share the stage body of `javaConfigurablePipeline()` through `languageConfigurablePipeline`. They accept the `python` and `node` config types with `build` and `build-command`, and run the build and test commands in a pinned uv (Python 3.13) or Node.js 24 container. Python commands fetch private GitHub dependencies with the `github-app` token through process-only git URL rewrites; node commands get pnpm from Corepack.
+
+- [DEVSECOPS-62](https://raulstechtips.atlassian.net/browse/DEVSECOPS-62)
+  - Add `updateInfisicalAuthPipeline()` for manual, selective updates to the existing Infisical credentials Secret and connection. Leave omitted fields unchanged, reject empty requests, and allow the connection name to be selected with `infisical-prod` as the default. The operation does not update Git.
+  - Add `discoverJobsPipeline()` to discover `pipelines/*.Jenkinsfile` on `main` and create manual SCM jobs in the root `Jobs` folder. Derive display names from filenames, preserve runtime parameters and build history, disable jobs for removed files, and re-enable them when the files return. The fixed Job DSL script requires initial administrator approval; adding pipeline files does not require another approval.
+
+- [DEVSECOPS-47](https://raulstechtips.atlassian.net/browse/DEVSECOPS-47)
+  - Add the `argo-deploy-targets` config key, so that `argoDeploy` opens one dev deploy PR for each listed Argo file instead of only `argo/dev/<project-name>.yaml`.
+
+- [DEVSECOPS-34](https://raulstechtips.atlassian.net/browse/DEVSECOPS-34)
+  - Add the first shared library, including its pipelines, steps, release flow, config validation, and reference README.
 
 ### Changed
 
-- A release run is allowed only when `Jobs/release` started the build. The new `releaseRequest` var reads `RELEASE_VERSION` and `RELEASE_NOTES` and stops any other release build, also a manual one on `main` ([DEVSECOPS-238](https://raulstechtips.atlassian.net/browse/DEVSECOPS-238)).
+- [DEVSECOPS-238](https://raulstechtips.atlassian.net/browse/DEVSECOPS-238)
+  - A release run is allowed only when `Jobs/release` started the build. The new `releaseRequest` var reads `RELEASE_VERSION` and `RELEASE_NOTES` and stops any other release build, also a manual one on `main`.
 
-- Build versions use one 5-character head commit hash. A pull request build no longer adds the base commit hash, and the Infisical release builds also use 5 characters. When the 5 characters are all digits and start with `0`, the `0` becomes the letter `o`, because SemVer does not allow a numeric pre-release part with a leading zero. Branch names are now `<type>/<KEY>[-<number>][-text]`, where `<KEY>` must be in `VersionCalculator.PROJECT_KEYS` (`DEVSECOPS`, `SWEALTH`) and the number is optional. The version has the type and the number, but not the key: `X.Y.Z-feature-243-abcde-7`, or `X.Y.Z-hotfix-abcde-7` without a number ([DEVSECOPS-243](https://raulstechtips.atlassian.net/browse/DEVSECOPS-243)).
+- [DEVSECOPS-243](https://raulstechtips.atlassian.net/browse/DEVSECOPS-243)
+  - Build versions use one 5-character head commit hash. A pull request build no longer adds the base commit hash, and the Infisical release builds also use 5 characters. When the 5 characters are all digits and start with `0`, the `0` becomes the letter `o`, because SemVer does not allow a numeric pre-release part with a leading zero. Branch names are now `<type>/<KEY>[-<number>][-text]`, where `<KEY>` must be in `VersionCalculator.PROJECT_KEYS` (`DEVSECOPS`, `SWEALTH`) and the number is optional. The version has the type and the number, but not the key: `X.Y.Z-feature-243-abcde-7`, or `X.Y.Z-hotfix-abcde-7` without a number.
 
-- `argoDeploy` has no default target. A `main` build updates only the dev apps in `argo-deploy-targets`. A release run updates only the prod apps in the new `argo-release-targets`, with one `cluster-config` pull request for each target on the branch `release/<project-name>-<target>-<version>`. It no longer writes the release version to `argo/dev`. An empty list skips the update. A bad target (missing file, no chart source, or more than one chart source) no longer fails the build: the other targets are updated and the stage is marked `UNSTABLE` with a warning. The new `argo-all-chart-sources` (default `false`) updates every source with the chart in a target file, for apps such as `infisical-gateway` ([DEVSECOPS-239](https://raulstechtips.atlassian.net/browse/DEVSECOPS-239)).
+- [DEVSECOPS-239](https://raulstechtips.atlassian.net/browse/DEVSECOPS-239)
+  - `argoDeploy` has no default target. A `main` build updates only the dev apps in `argo-deploy-targets`. A release run updates only the prod apps in the new `argo-release-targets`, with one `cluster-config` pull request for each target on the branch `release/<project-name>-<target>-<version>`. It no longer writes the release version to `argo/dev`. An empty list skips the update. A bad target (missing file, no chart source, or more than one chart source) no longer fails the build: the other targets are updated and the stage is marked `UNSTABLE` with a warning. The new `argo-all-chart-sources` (default `false`) updates every source with the chart in a target file, for apps such as `infisical-gateway`.
 
-- Default `security-gate-fail` to `false`. Failed SecObserve gates remain visible as failed GitHub checks while builds and delivery continue. Set `true` explicitly to block delivery. Operational errors and secret findings still fail the build ([DEVSECOPS-242](https://raulstechtips.atlassian.net/browse/DEVSECOPS-242)).
+- [DEVSECOPS-242](https://raulstechtips.atlassian.net/browse/DEVSECOPS-242)
+  - Default `security-gate-fail` to `false`. Failed SecObserve gates remain visible as failed GitHub checks while builds and delivery continue. Set `true` explicitly to block delivery. Operational errors and secret findings still fail the build.
 
-- Run feature-branch Helm installs before the SecObserve gate. Keep chart version updates, release publication and Argo deployment after the gate. Rename `security-gate-fail-on-failure` to `security-gate-fail`, with the default still `true` ([DEVSECOPS-218](https://raulstechtips.atlassian.net/browse/DEVSECOPS-218)).
+- [DEVSECOPS-218](https://raulstechtips.atlassian.net/browse/DEVSECOPS-218)
+  - Run feature-branch Helm installs before the SecObserve gate. Keep chart version updates, release publication and Argo deployment after the gate. Rename `security-gate-fail-on-failure` to `security-gate-fail`, with the default still `true`.
+  - Move OpenGrep, image vulnerability and chart configuration scans after artifact publication. Keep the secret scan as a separate early stage and remove Dockerfile scanning. Use a SecObserve product and branch gate instead of local severity lists; failed gates block by default, with a repository option for a stage-only warning. Include internal chart images and skip only images already scanned.
 
-- Move OpenGrep, image vulnerability and chart configuration scans after artifact publication. Keep the secret scan as a separate early stage and remove Dockerfile scanning. Use a SecObserve product and branch gate instead of local severity lists; failed gates block by default, with a repository option for a stage-only warning. Include internal chart images and skip only images already scanned ([DEVSECOPS-218](https://raulstechtips.atlassian.net/browse/DEVSECOPS-218)).
+- [DEVSECOPS-235](https://raulstechtips.atlassian.net/browse/DEVSECOPS-235)
+  - Run the Kaniko image build stages (`builder`, `builder-medium`, `builder-large`) in the `jenkins-builds` namespace with `namespace 'jenkins-builds'`. Kaniko runs as root, and the `jenkins` chart moves image builds there so the `jenkins` namespace can enforce Pod Security `restricted`. The Kubernetes plugin does not take the namespace from the `inheritFrom` template.
 
-- Run the Kaniko image build stages (`builder`, `builder-medium`, `builder-large`) in the `jenkins-builds` namespace with `namespace 'jenkins-builds'`. Kaniko runs as root, and the `jenkins` chart moves image builds there so the `jenkins` namespace can enforce Pod Security `restricted`. The Kubernetes plugin does not take the namespace from the `inheritFrom` template ([DEVSECOPS-235](https://raulstechtips.atlassian.net/browse/DEVSECOPS-235)).
+- [DEVSECOPS-232](https://raulstechtips.atlassian.net/browse/DEVSECOPS-232)
+  - Push images and charts to, and scan them from, the production Harbor at `harbor.prod.raulstechtips.dev` after Harbor moved from dev to prod.
 
-### Fixed
+- [DEVSECOPS-229](https://raulstechtips.atlassian.net/browse/DEVSECOPS-229)
+  - The MinIO jobs use the maintained `pgsty/mc` client `RELEASE.2026-11-12T00-00-00Z` instead of `minio/mc` `RELEASE.2025-08-13T08-35-41Z`. `installMinioTools` checks the SHA-256 of the `mcli` archive, unpacks it and installs `mcli` as `mc`, so the job scripts do not change.
+  - The MinIO jobs use the PROD silo endpoint `https://s3-api.prod.raulstechtips.dev` instead of `https://s3-api.dev.raulstechtips.dev`.
 
-- Include CloudNativePG `Cluster.spec.imageName` in chart image discovery so Trivy scans PostgreSQL images alongside container images ([DEVSECOPS-242](https://raulstechtips.atlassian.net/browse/DEVSECOPS-242)).
+- [DEVSECOPS-230](https://raulstechtips.atlassian.net/browse/DEVSECOPS-230)
+  - `helmInstall` and `helmCleanInstall` install into the dev cluster with the kubeconfig in Infisical `dev:/admin/kubernetes/KUBECONFIG_ADMIN`, read with the `jenkins-infisical` credential by the new `withDeployKubeconfig` step, so they keep working after Jenkins moves to the PROD cluster. The kubeconfig stays in `/dev/shm` and is removed after the install.
 
-- Let manual builds run after Jenkins bot commits while automatic builds keep the loop-prevention skip. Apply the same rule to cluster, Java, Python and Node pipelines ([DEVSECOPS-218](https://raulstechtips.atlassian.net/browse/DEVSECOPS-218)).
+- [DEVSECOPS-225](https://raulstechtips.atlassian.net/browse/DEVSECOPS-225)
+  - Updated Infisical URL to Production Instance.
 
-- `infisicalReleaseSync` no longer uses the Groovy spread operator (`*.`), which Jenkins CPS rejects at compile time, so the release sync job can run. Update the `buildDockerImage` build-args test for the Kaniko cache flags ([DEVSECOPS-208](https://raulstechtips.atlassian.net/browse/DEVSECOPS-208))
-- Enable Kaniko RUN and COPY layer caching in the selected publish registry. GHCR takes priority when both GHCR and Harbor are selected. Reuse the existing registry credentials and a stable cache repository per image ([DEVSECOPS-211](https://raulstechtips.atlassian.net/browse/DEVSECOPS-211)).
+- [SWEALTH-380](https://raulstechtips.atlassian.net/browse/SWEALTH-380)
+  - Build the image of the language pipelines (`pythonConfigurablePipeline`, `nodeConfigurablePipeline` and `javaConfigurablePipeline`) on the `builder-medium` agent (5Gi memory request, 7Gi limit, from the `jenkins` chart) instead of `builder` (4Gi limit), because Kaniko ran out of memory on the serenewealth-backend-service image.
 
-### Added
+- [DEVSECOPS-208](https://raulstechtips.atlassian.net/browse/DEVSECOPS-208)
+  - `discoverJobsPipeline()` keeps the triggers that an operational pipeline declares, for example `triggers { cron(...) }`, when it refreshes the jobs. It no longer removes them. Discovery itself still adds no trigger, so jobs without a `triggers` block stay manual. The fixed Job DSL script changed, so it needs one new administrator approval.
 
-- Publish a separate `SecObserve security gate` GitHub check with the branch or PR result, including a failed check in advisory mode without changing the build policy ([DEVSECOPS-242](https://raulstechtips.atlassian.net/browse/DEVSECOPS-242)).
+- [DEVSECOPS-207](https://raulstechtips.atlassian.net/browse/DEVSECOPS-207)
+  - Replace the MinIO `ACCESS` dropdown (`RO`, `RW`, `BOTH`) with one checkbox for each access level (`RO`, `RW`) in `createMinioBucketPipeline()`, `createMinioUserPipeline()`, `rotateMinioKeysPipeline()` and `deleteMinioUserPipeline()`. The checkboxes are not checked by default, and a build with no checked level fails before any MinIO or Infisical call. The bucket pipeline now creates only the checked levels, not always `ro` and `rw`. A new level needs one `booleanParam` line in each of the four pipelines.
 
-- Add `releaseConfigurablePipeline()` for repos that only need the release, for example the Terraform and Packer module repos. It reads no config file. With `RELEASE_VERSION` on `main` it releases `CHANGELOG.md`, commits `release: X.Y.Z` and pushes `main` and the tag `X.Y.Z` from a pod with only the `tools` container. Push and PR builds skip the release stage before any agent starts and end with success ([DEVSECOPS-219](https://raulstechtips.atlassian.net/browse/DEVSECOPS-219))
-- Add `infisicalConfigurablePipeline()` for the Infisical fork. It builds only `release/vX.Y.Z` branches, with the version `<tag>-release-<head7>-<build number>`, removes the apt version pins from the image Dockerfile in the workspace (the Infisical CLI pin stays), runs the Trivy Dockerfile and image scans, and builds with Kaniko on the `builder-large` agent (10Gi memory request, 12Gi limit, from the `jenkins` chart). The build times out after 180 minutes ([DEVSECOPS-208](https://raulstechtips.atlassian.net/browse/DEVSECOPS-208))
-- Add `infisicalReleaseSyncPipeline(mode:, schedule:)` with the `MODE` parameter `next` or `all` (default from `mode`) and an optional cron `schedule`. It creates the missing `release/vX.Y.Z` branches in `raulstechtips/secrets-manager` from the upstream Infisical tags, and cherry-picks the commits of the previous release branch with `infisical-release-jenkins[bot]` as committer ([DEVSECOPS-208](https://raulstechtips.atlassian.net/browse/DEVSECOPS-208))
-- Add the optional `docker-image.build-args` list. Each `NAME=VALUE` entry becomes a Kaniko `--build-arg`, with the placeholders `${VERSION}`, `${GIT_COMMIT}` and `${GIT_URL}`. The cluster and language pipelines now record the checked-out commit and repo URL for these placeholders ([DEVSECOPS-208](https://raulstechtips.atlassian.net/browse/DEVSECOPS-208))
-- Add `createMinioBucketPipeline()` to create the MinIO bucket `NAME-ENVIRONMENT` with `ro` and `rw` users, policies and access keys. The keys go to Infisical under `/minio/users`. A second run changes nothing ([DEVSECOPS-193](https://raulstechtips.atlassian.net/browse/DEVSECOPS-193))
-- Add `createMinioUserPipeline()` to create MinIO users and policies for the `BUCKETS` list, with the access keys in Infisical ([DEVSECOPS-193](https://raulstechtips.atlassian.net/browse/DEVSECOPS-193))
-- Add `rotateMinioKeysPipeline()` to create a new access key, write it to Infisical and remove the old keys ([DEVSECOPS-193](https://raulstechtips.atlassian.net/browse/DEVSECOPS-193))
-- Add `deleteMinioUserPipeline()` to remove the MinIO users, policies, access keys and Infisical folders after `CONFIRM_NAME` matches. The bucket stays ([DEVSECOPS-193](https://raulstechtips.atlassian.net/browse/DEVSECOPS-193))
-- Add extensible MinIO access levels. A new level needs one JSON template in `resources/dev/raulstechtips/jenkins/minio/policies/` and one line in `levels.yaml`, with no code change ([DEVSECOPS-193](https://raulstechtips.atlassian.net/browse/DEVSECOPS-193))
-- Add `pythonConfigurablePipeline()` and `nodeConfigurablePipeline()`, which share the stage body of `javaConfigurablePipeline()` through `languageConfigurablePipeline`. They accept the `python` and `node` config types with `build` and `build-command`, and run the build and test commands in a pinned uv (Python 3.13) or Node.js 24 container. Python commands fetch private GitHub dependencies with the `github-app` token through process-only git URL rewrites; node commands get pnpm from Corepack ([SWEALTH-333](https://raulstechtips.atlassian.net/browse/SWEALTH-333)).
-- Add `updateInfisicalAuthPipeline()` for manual, selective updates to the existing Infisical credentials Secret and connection. Leave omitted fields unchanged, reject empty requests, and allow the connection name to be selected with `infisical-prod` as the default. The operation does not update Git ([DEVSECOPS-62](https://raulstechtips.atlassian.net/browse/DEVSECOPS-62)).
-- Add `discoverJobsPipeline()` to discover `pipelines/*.Jenkinsfile` on `main` and create manual SCM jobs in the root `Jobs` folder. Derive display names from filenames, preserve runtime parameters and build history, disable jobs for removed files, and re-enable them when the files return. The fixed Job DSL script requires initial administrator approval; adding pipeline files does not require another approval ([DEVSECOPS-62](https://raulstechtips.atlassian.net/browse/DEVSECOPS-62)).
-- Add the first shared library, including its pipelines, steps, release flow, config validation, and reference README ([DEVSECOPS-34](https://raulstechtips.atlassian.net/browse/DEVSECOPS-34))
-- Add the `argo-deploy-targets` config key, so that `argoDeploy` opens one dev deploy PR for each listed Argo file instead of only `argo/dev/<project-name>.yaml` ([DEVSECOPS-47](https://raulstechtips.atlassian.net/browse/DEVSECOPS-47))
+- [SWEALTH-335](https://raulstechtips.atlassian.net/browse/SWEALTH-335)
+  - Give node build and test commands the `github-app` token for git, as python commands have, and run them in the full `node:24.22.3-bookworm` image, which has git. pnpm can then install git dependencies from private GitHub repos.
 
-### Changed
+- [DEVSECOPS-197](https://raulstechtips.atlassian.net/browse/DEVSECOPS-197)
+  - Updated harbor from prod to dev. 
 
-- Push images and charts to, and scan them from, the production Harbor at `harbor.prod.raulstechtips.dev` after Harbor moved from dev to prod ([DEVSECOPS-232](https://raulstechtips.atlassian.net/browse/DEVSECOPS-232)).
-- The MinIO jobs use the maintained `pgsty/mc` client `RELEASE.2026-11-12T00-00-00Z` instead of `minio/mc` `RELEASE.2025-08-13T08-35-41Z`. `installMinioTools` checks the SHA-256 of the `mcli` archive, unpacks it and installs `mcli` as `mc`, so the job scripts do not change ([DEVSECOPS-229](https://raulstechtips.atlassian.net/browse/DEVSECOPS-229))
-- The MinIO jobs use the PROD silo endpoint `https://s3-api.prod.raulstechtips.dev` instead of `https://s3-api.dev.raulstechtips.dev` ([DEVSECOPS-229](https://raulstechtips.atlassian.net/browse/DEVSECOPS-229))
-- `helmInstall` and `helmCleanInstall` install into the dev cluster with the kubeconfig in Infisical `dev:/admin/kubernetes/KUBECONFIG_ADMIN`, read with the `jenkins-infisical` credential by the new `withDeployKubeconfig` step, so they keep working after Jenkins moves to the PROD cluster. The kubeconfig stays in `/dev/shm` and is removed after the install ([DEVSECOPS-230](https://raulstechtips.atlassian.net/browse/DEVSECOPS-230)).
-- Updated Infisical URL to Production Instance ([DEVSECOPS-225](https://raulstechtips.atlassian.net/browse/DEVSECOPS-225)).
-- Build the image of the language pipelines (`pythonConfigurablePipeline`, `nodeConfigurablePipeline` and `javaConfigurablePipeline`) on the `builder-medium` agent (5Gi memory request, 7Gi limit, from the `jenkins` chart) instead of `builder` (4Gi limit), because Kaniko ran out of memory on the serenewealth-backend-service image ([SWEALTH-380](https://raulstechtips.atlassian.net/browse/SWEALTH-380))
-- `discoverJobsPipeline()` keeps the triggers that an operational pipeline declares, for example `triggers { cron(...) }`, when it refreshes the jobs. It no longer removes them. Discovery itself still adds no trigger, so jobs without a `triggers` block stay manual. The fixed Job DSL script changed, so it needs one new administrator approval ([DEVSECOPS-208](https://raulstechtips.atlassian.net/browse/DEVSECOPS-208)).
-- Replace the MinIO `ACCESS` dropdown (`RO`, `RW`, `BOTH`) with one checkbox for each access level (`RO`, `RW`) in `createMinioBucketPipeline()`, `createMinioUserPipeline()`, `rotateMinioKeysPipeline()` and `deleteMinioUserPipeline()`. The checkboxes are not checked by default, and a build with no checked level fails before any MinIO or Infisical call. The bucket pipeline now creates only the checked levels, not always `ro` and `rw`. A new level needs one `booleanParam` line in each of the four pipelines ([DEVSECOPS-207](https://raulstechtips.atlassian.net/browse/DEVSECOPS-207))
-- Give node build and test commands the `github-app` token for git, as python commands have, and run them in the full `node:24.22.3-bookworm` image, which has git. pnpm can then install git dependencies from private GitHub repos ([SWEALTH-335](https://raulstechtips.atlassian.net/browse/SWEALTH-335)).
-- Updated harbor from prod to dev ([DEVSECOPS-197](https://raulstechtips.atlassian.net/browse/DEVSECOPS-197)) 
+- [DEVSECOPS-192](https://raulstechtips.atlassian.net/browse/DEVSECOPS-192)
+  - Prepare changelogs, chart and application versions, and clean image tags before builds. Bootstrap missing changelogs and publish the release commit and tag before updating cluster-config.
+  - Transfer prepared source and Java build outputs to the image builder, run cluster unit tests before image publication, and remove digest pins from packaged and directly installed charts.
 
-- Prepare changelogs, chart and application versions, and clean image tags before builds. Bootstrap missing changelogs and publish the release commit and tag before updating cluster-config ([DEVSECOPS-192](https://raulstechtips.atlassian.net/browse/DEVSECOPS-192)).
-- Transfer prepared source and Java build outputs to the image builder, run cluster unit tests before image publication, and remove digest pins from packaged and directly installed charts ([DEVSECOPS-192](https://raulstechtips.atlassian.net/browse/DEVSECOPS-192)).
+- [DEVSECOPS-190](https://raulstechtips.atlassian.net/browse/DEVSECOPS-190)
+  - Resolve `helm-overrides` paths relative to `charts/` and run direct Helm installation from that directory, with override files before the namespace argument. Render and lint keep the combined override order from the repo root.
 
-- Resolve `helm-overrides` paths relative to `charts/` and run direct Helm installation from that directory, with override files before the namespace argument. Render and lint keep the combined override order from the repo root ([DEVSECOPS-190](https://raulstechtips.atlassian.net/browse/DEVSECOPS-190))
-- `argoDeploy` commits the new `targetRevision` straight to `cluster-config` `main` as the Jenkins bot, one commit for each target and one push, instead of opening a PR for each target. A rejected push is tried again, up to 3 times ([DEVSECOPS-191](https://raulstechtips.atlassian.net/browse/DEVSECOPS-191))
-- Calculate the build version from the highest `X.Y.Z` Git tag (`0.0.0` when there is no release) and increase the minor number, so the first build is `0.1.0-...`. The version files are no longer read for the build version ([DEVSECOPS-191](https://raulstechtips.atlassian.net/browse/DEVSECOPS-191))
-- On every `main` build where `charts/Chart.yaml` exists, commit the build version to `charts/Chart.yaml` as the Jenkins bot and push it to `main`. It has no flag. A failed push only logs a warning ([DEVSECOPS-191](https://raulstechtips.atlassian.net/browse/DEVSECOPS-191))
-- Skip every `main` build of a commit by the Jenkins bot, instead of only `release:` commits ([DEVSECOPS-191](https://raulstechtips.atlassian.net/browse/DEVSECOPS-191))
-- Compare `RELEASE_VERSION` with the highest release tag instead of the version file ([DEVSECOPS-191](https://raulstechtips.atlassian.net/browse/DEVSECOPS-191))
-- Set `gradle.properties` to `0.0.0` ([DEVSECOPS-191](https://raulstechtips.atlassian.net/browse/DEVSECOPS-191))
+- [DEVSECOPS-191](https://raulstechtips.atlassian.net/browse/DEVSECOPS-191)
+  - `argoDeploy` commits the new `targetRevision` straight to `cluster-config` `main` as the Jenkins bot, one commit for each target and one push, instead of opening a PR for each target. A rejected push is tried again, up to 3 times.
+  - Calculate the build version from the highest `X.Y.Z` Git tag (`0.0.0` when there is no release) and increase the minor number, so the first build is `0.1.0-...`. The version files are no longer read for the build version.
+  - On every `main` build where `charts/Chart.yaml` exists, commit the build version to `charts/Chart.yaml` as the Jenkins bot and push it to `main`. It has no flag. A failed push only logs a warning.
+  - Skip every `main` build of a commit by the Jenkins bot, instead of only `release:` commits.
+  - Compare `RELEASE_VERSION` with the highest release tag instead of the version file.
+  - Set `gradle.properties` to `0.0.0`.
 
 ### Fixed
 
-- Make `createMinioBucketPipeline()` and `createMinioUserPipeline()` fail when a MinIO resource that they create already exists. Before the first change, the jobs check the bucket (bucket job only) and the policy and user of each level. When one or more exist, the build fails with the list of all existing resources and creates nothing. Existing resources are no longer skipped. The Infisical keys are not checked and are overwritten. The steps `minioEnsureBucket` and `minioEnsureAccess` are renamed to `minioCreateBucket` and `minioCreateAccess`, and the unused `MinioCommands.readKeyId` is removed ([DEVSECOPS-205](https://raulstechtips.atlassian.net/browse/DEVSECOPS-205))
-- Skip an existing MinIO policy by its name only. The MinIO jobs no longer read the policy content and no longer fail when the policy names other buckets, so a policy that was changed by hand stays as it is ([DEVSECOPS-193](https://raulstechtips.atlassian.net/browse/DEVSECOPS-193))
-- Read the `folderName` field of the Infisical folder list in the MinIO jobs. The jobs no longer try to create an existing folder, so `BOTH` and a second run work. The delete job now counts the subfolders and secrets of `/minio/users/NAME` correctly and keeps the folder when it is not empty ([DEVSECOPS-193](https://raulstechtips.atlassian.net/browse/DEVSECOPS-193))
-- Set the build version in the local chart before direct Helm installation, and render and lint the combined deployment override files in deployment order ([DEVSECOPS-190](https://raulstechtips.atlassian.net/browse/DEVSECOPS-190))
+- [DEVSECOPS-238](https://raulstechtips.atlassian.net/browse/DEVSECOPS-238)
+  - Fix CHANGELOG Format
+
+- [DEVSECOPS-242](https://raulstechtips.atlassian.net/browse/DEVSECOPS-242)
+  - Include CloudNativePG `Cluster.spec.imageName` in chart image discovery so Trivy scans PostgreSQL images alongside container images.
+
+- [DEVSECOPS-218](https://raulstechtips.atlassian.net/browse/DEVSECOPS-218)
+  - Let manual builds run after Jenkins bot commits while automatic builds keep the loop-prevention skip. Apply the same rule to cluster, Java, Python and Node pipelines.
+
+- [DEVSECOPS-208](https://raulstechtips.atlassian.net/browse/DEVSECOPS-208)
+  - `infisicalReleaseSync` no longer uses the Groovy spread operator (`*.`), which Jenkins CPS rejects at compile time, so the release sync job can run. Update the `buildDockerImage` build-args test for the Kaniko cache flags.
+
+- [DEVSECOPS-211](https://raulstechtips.atlassian.net/browse/DEVSECOPS-211)
+  - Enable Kaniko RUN and COPY layer caching in the selected publish registry. GHCR takes priority when both GHCR and Harbor are selected. Reuse the existing registry credentials and a stable cache repository per image.
+
+- [DEVSECOPS-205](https://raulstechtips.atlassian.net/browse/DEVSECOPS-205)
+  - Make `createMinioBucketPipeline()` and `createMinioUserPipeline()` fail when a MinIO resource that they create already exists. Before the first change, the jobs check the bucket (bucket job only) and the policy and user of each level. When one or more exist, the build fails with the list of all existing resources and creates nothing. Existing resources are no longer skipped. The Infisical keys are not checked and are overwritten. The steps `minioEnsureBucket` and `minioEnsureAccess` are renamed to `minioCreateBucket` and `minioCreateAccess`, and the unused `MinioCommands.readKeyId` is removed.
+
+- [DEVSECOPS-193](https://raulstechtips.atlassian.net/browse/DEVSECOPS-193)
+  - Skip an existing MinIO policy by its name only. The MinIO jobs no longer read the policy content and no longer fail when the policy names other buckets, so a policy that was changed by hand stays as it is.
+  - Read the `folderName` field of the Infisical folder list in the MinIO jobs. The jobs no longer try to create an existing folder, so `BOTH` and a second run work. The delete job now counts the subfolders and secrets of `/minio/users/NAME` correctly and keeps the folder when it is not empty.
+
+- [DEVSECOPS-190](https://raulstechtips.atlassian.net/browse/DEVSECOPS-190)
+  - Set the build version in the local chart before direct Helm installation, and render and lint the combined deployment override files in deployment order.
 
 [Unreleased]: https://github.com/raulstechtips/jenkins-shared-library/commits/main
