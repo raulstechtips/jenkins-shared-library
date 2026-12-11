@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+### Changed
+
+### Fixed
+
+## [1.0.0] - 2026-12-11
+
+### Added
+
 - [DEVSECOPS-238](https://raulstechtips.atlassian.net/browse/DEVSECOPS-238)
   - Add `releaseJobPipeline` for the platform-operations job `Jobs/release`. It has an Active Choices drop-down list of the repositories whose `main` job has `RELEASE_VERSION`, `Major`, `Minor` and `Patch` radio buttons, and optional markdown `RELEASE_NOTES`. It bumps the highest `X.Y.Z` tag of the repository with the new `SemVer.bumpMajor` and `SemVer.bump`, then starts `raulstechtips/<repository>/main` with `RELEASE_VERSION` and `RELEASE_NOTES` and waits for it.
   - Add the `RELEASE_NOTES` parameter to the cluster, language and release pipelines. `releasePipeline.prepare` puts the notes under the release heading in `CHANGELOG.md` through `ChangelogUpdater.release`.
@@ -136,4 +144,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [DEVSECOPS-190](https://raulstechtips.atlassian.net/browse/DEVSECOPS-190)
   - Set the build version in the local chart before direct Helm installation, and render and lint the combined deployment override files in deployment order.
 
-[Unreleased]: https://github.com/raulstechtips/jenkins-shared-library/commits/main
+[Unreleased]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.0.0...HEAD
+[1.0.0]: https://github.com/raulstechtips/jenkins-shared-library/releases/tag/1.0.0
