@@ -20,7 +20,8 @@ Map call() {
         error('RELEASE_VERSION is only allowed on the main job.')
     }
     boolean fromReleaseJob = false
-    for (Map cause : currentBuild.getBuildCauses('hudson.model.Cause$UpstreamCause')) {
+    // The class-name filter excludes subclasses such as Pipeline's BuildUpstreamCause.
+    for (Map cause : currentBuild.getBuildCauses()) {
         if (cause.upstreamProject == 'Jobs/release') {
             fromReleaseJob = true
         }

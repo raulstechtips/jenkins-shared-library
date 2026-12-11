@@ -41,9 +41,9 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
         author = 'Raul Chakraborty'
         userCauses = []
         upstreamCauses = [[upstreamProject: 'Jobs/release']]
-        binding.getVariable('currentBuild').getBuildCauses = { String type ->
-            if (type == 'hudson.model.Cause$UpstreamCause') {
-                return upstreamCauses
+        binding.getVariable('currentBuild').getBuildCauses = { String type = null ->
+            if (type == null) {
+                return upstreamCauses + userCauses
             }
             assertEquals('hudson.model.Cause$UserIdCause', type)
             userCauses

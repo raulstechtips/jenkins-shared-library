@@ -50,8 +50,8 @@ class ReleaseConfigurablePipelineTest extends DeclarativePipelineTest {
         Script podBuilder = loadScript('vars/agentPodYaml.groovy')
         helper.registerAllowedMethod('agentPodYaml', [Map], podBuilder.&call)
         helper.registerAllowedMethod('releaseRequest', [], loadScript('vars/releaseRequest.groovy').&call)
-        binding.getVariable('currentBuild').getBuildCauses = { String type ->
-            type == 'hudson.model.Cause$UpstreamCause' ? [[upstreamProject: 'Jobs/release']] : []
+        binding.getVariable('currentBuild').getBuildCauses = { String type = null ->
+            type == null ? [[upstreamProject: 'Jobs/release']] : []
         }
         binding.setVariable('releasePipeline', [
             prepare: { Map cfg -> calls << [name: 'prepare', cfg: cfg] },
