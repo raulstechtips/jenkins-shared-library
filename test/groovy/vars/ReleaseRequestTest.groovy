@@ -14,13 +14,18 @@ class ReleaseRequestTest extends BasePipelineTest {
     @BeforeEach
     void setUp() throws Exception {
         super.setUp()
-        causes = [[upstreamProject: 'Jobs/release', upstreamBuild: 7]]
+        causes = [[
+            _class: 'org.jenkinsci.plugins.workflow.support.steps.build.BuildUpstreamCause',
+            upstreamProject: 'Jobs/release',
+            upstreamBuild: 7
+        ]]
         requestedTypes = []
         binding.setVariable('env', [BRANCH_NAME: 'main', CHANGE_ID: null])
         binding.setVariable('params', [RELEASE_VERSION: '1.2.0', RELEASE_NOTES: 'Notes'])
-        binding.getVariable('currentBuild').getBuildCauses = { String type ->
+        binding.getVariable('currentBuild').getBuildCauses = { String type = null ->
             requestedTypes << type
-            causes
+            // RunWrapper filters by exact class name, including for subclasses.
+            type == null ? causes : causes.findAll { it._class == type }
         }
         helper.registerAllowedMethod('error', [String]) { String message -> throw new IllegalArgumentException(message) }
     }
@@ -30,9 +35,8 @@ class ReleaseRequestTest extends BasePipelineTest {
     }
 
     @Test
-    void releaseJobBuildOnMainReturnsVersionAndNotes() {
+    void pipelineReleaseJobBuildOnMainReturnsVersionAndNotes() {
         assertEquals([version: '1.2.0', notes: 'Notes'], request())
-        assertEquals(['hudson.model.Cause$UpstreamCause'], requestedTypes)
     }
 
     @Test
@@ -61,7 +65,15 @@ class ReleaseRequestTest extends BasePipelineTest {
 
     @Test
     void manualOrOtherUpstreamBuildsCannotRelease() {
-        [[], [[upstreamProject: 'Jobs/other']], [[upstreamProject: 'raulstechtips/argocd/main']]].each { List value ->
+        [
+            [],
+            [[_class: 'hudson.model.Cause$UserIdCause', userId: 'raul']],
+            [[_class: 'org.jenkinsci.plugins.workflow.support.steps.build.BuildUpstreamCause',
+                upstreamProject: 'Jobs/other']],
+            [[_class: 'org.jenkinsci.plugins.workflow.support.steps.build.BuildUpstreamCause',
+                upstreamProject: 'raulstechtips/argocd/main',
+                upstreamCauses: [[upstreamProject: 'Jobs/release']]]]
+        ].each { List value ->
             causes = value
             def failure = assertThrows(IllegalArgumentException) { request() }
             assertEquals('A release must be started from the platform-operations job Jobs/release.', failure.message)
