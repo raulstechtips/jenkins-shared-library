@@ -111,8 +111,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - [DEVSECOPS-238](https://raulstechtips.atlassian.net/browse/DEVSECOPS-238)
-  - Fix CHANGELOG Format
   - Recognize Pipeline upstream causes when checking that `Jobs/release` started a release. The exact class-name filter excluded these causes and rejected valid releases before the pipeline started.
+  - Fix CHANGELOG Format
 
 - [DEVSECOPS-242](https://raulstechtips.atlassian.net/browse/DEVSECOPS-242)
   - Include CloudNativePG `Cluster.spec.imageName` in chart image discovery so Trivy scans PostgreSQL images alongside container images.
