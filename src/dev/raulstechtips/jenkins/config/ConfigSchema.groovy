@@ -24,7 +24,7 @@ class ConfigSchema implements Serializable {
         Map flags = [:]
         ['helm-test', 'trivy-scan', 'opengrep-scan', 'unit-test',
             'build-docker-image', 'helm-package-upload', 'helm-install',
-            'helm-clean-install', 'argo-deploy'].each { String flag ->
+            'helm-clean-install', 'argo-deploy', 'skip-trivy-secret-scan'].each { String flag ->
             flags[flag] = [type: 'boolean', defaultValue: false]
         }
         if (type in ['java', 'python', 'node']) {
