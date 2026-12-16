@@ -12,7 +12,7 @@ class PodSpecBuilder implements Serializable {
      * Returns the agent pod spec as pretty-printed JSON.
      *
      * The pod always has a tools container. It adds helm when the repo has a chart, kubeconform
-     * when helm-test is true, trivy when trivy-scan is true, and jdk, python or node for the pipeline
+     * when helm-test is true, trivy when trivy-scan or trivy-secret-scan is true, and jdk, python or node for the pipeline
      * of that type. Each container runs sleep infinity as user 1000 with the same HOME and cache
      * paths, and trivy also gets the Trivy database mirrors. Memory is limited to 3Gi for node, to
      * 2Gi for trivy, jdk and python, and to 1Gi for the others. The service account token is not mounted.
@@ -30,7 +30,7 @@ class PodSpecBuilder implements Serializable {
         if (cfg['pipeline-steps']['helm-test']) {
             names.add('kubeconform')
         }
-        if (cfg['pipeline-steps']['trivy-scan']) {
+        if (cfg['pipeline-steps']['trivy-scan'] || cfg['pipeline-steps']['trivy-secret-scan']) {
             names.add('trivy')
         }
         Map buildContainers = [java: 'jdk', python: 'python', node: 'node']

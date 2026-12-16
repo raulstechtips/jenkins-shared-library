@@ -146,16 +146,16 @@ class InfisicalConfigurablePipelineTest extends DeclarativePipelineTest {
     }
 
     @Test
-    void scanFlagOffSkipsBothScansAndSecurityGate() {
+    void scanFlagOffSkipsOnlyTheImageScan() {
         configText = configText.replace('trivy-scan: true', 'trivy-scan: false')
         runPipeline()
-        assertEquals(['unpinAptPackages', 'stash', 'buildDockerImage'], calls*.name)
+        assertEquals(['unpinAptPackages', 'trivySecretScan', 'stash', 'buildDockerImage', 'secobserveGate'], calls*.name)
     }
 
     @Test
-    void skipSecretScanKeepsImageScanAndGate() {
+    void secretScanOffKeepsImageScanAndGate() {
         configText = configText.replace('  pipeline-steps:',
-            '  pipeline-steps:\n    skip-trivy-secret-scan: true')
+            '  pipeline-steps:\n    trivy-secret-scan: false')
         runPipeline()
         assertEquals(['Checkout', 'Unpin apt packages', 'Prepare image context',
             'Build image', 'Trivy image scan', 'SecObserve security gate'], leafStages())

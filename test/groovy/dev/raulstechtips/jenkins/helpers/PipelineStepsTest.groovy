@@ -14,9 +14,9 @@ class PipelineStepsTest {
         'render': { Map cfg, Map env ->
             !cfg.skipAll && cfg.chartPresent
         },
-        // Trivy secret scan: old when expression, beforeAgent absent.
+        // Trivy secret scan: its own trivy-secret-scan flag since DEVSECOPS-220, beforeAgent absent.
         'trivy-secret-scan': { Map cfg, Map env ->
-            !cfg.skipAll && cfg['pipeline-steps']['trivy-scan']
+            !cfg.skipAll && cfg['pipeline-steps']['trivy-secret-scan']
         },
         // Opengrep scan: old when expression, beforeAgent absent.
         'opengrep-scan': { Map cfg, Map env ->
@@ -80,7 +80,7 @@ class PipelineStepsTest {
 
     // Independent input dimensions from the old expressions, including both combined flags.
     private static final Map FLAGS = [
-        'trivy-secret-scan': ['trivy-scan'],
+        'trivy-secret-scan': ['trivy-secret-scan'],
         'trivy-scan': ['trivy-scan'],
         'opengrep-scan': ['opengrep-scan'],
         'build': ['build'],
@@ -184,25 +184,26 @@ class PipelineStepsTest {
 
     @Test
     void planPreservesSuppliedOrderAndDoesNotMutateInputs() {
-        Map cfg = [buildKind: 'main', 'pipeline-steps': ['unit-test': true, build: false, 'trivy-scan': true]]
+        Map cfg = [buildKind: 'main', 'pipeline-steps': ['unit-test': true, build: false, 'trivy-secret-scan': true]]
         List<String> steps = ['unit-test', 'build', 'trivy-secret-scan', 'unit-test']
         assertEquals(['unit-test', 'trivy-secret-scan', 'unit-test'], PipelineSteps.plan(cfg, steps))
         assertEquals(['unit-test', 'build', 'trivy-secret-scan', 'unit-test'], steps)
         assertEquals([buildKind: 'main',
-            'pipeline-steps': ['unit-test': true, build: false, 'trivy-scan': true]], cfg)
+            'pipeline-steps': ['unit-test': true, build: false, 'trivy-secret-scan': true]], cfg)
         assertEquals([], PipelineSteps.plan(cfg, []))
         cfg.skipAll = true
         assertEquals([], PipelineSteps.plan(cfg, steps))
     }
 
     @Test
-    void skipTrivySecretScanTurnsOffOnlyTheSecretScan() {
+    void trivySecretScanAndTrivyScanAreIndependentSteps() {
         Map cfg = [buildKind: 'branch', digest: 'sha256:' + ('a' * 64),
-            'pipeline-steps': ['trivy-scan': true, 'skip-trivy-secret-scan': true]]
+            'pipeline-steps': ['trivy-scan': true, 'trivy-secret-scan': false]]
         assertFalse(PipelineSteps.shouldRun(cfg, 'trivy-secret-scan'))
         assertTrue(PipelineSteps.shouldRun(cfg, 'trivy-image-scan'))
-        cfg['pipeline-steps']['skip-trivy-secret-scan'] = false
+        cfg['pipeline-steps'] = ['trivy-scan': false, 'trivy-secret-scan': true]
         assertTrue(PipelineSteps.shouldRun(cfg, 'trivy-secret-scan'))
+        assertFalse(PipelineSteps.shouldRun(cfg, 'trivy-image-scan'))
     }
 
     @Test

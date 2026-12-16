@@ -251,7 +251,9 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
     void mainWithChartUpdatesChartVersionWithoutAnyFlag() {
         configText = 'project-config:\n  project-name: demo\n'
         runPipeline()
-        assertEquals(['computeVersion', 'renderChart', 'updateChartVersion'], calls*.name)
+        // trivy-secret-scan is the only flag that is on by default.
+        assertEquals(['computeVersion', 'renderChart', 'trivySecretScan', 'secobserveGate', 'updateChartVersion'],
+            calls*.name)
         assertJobStatusSuccess()
     }
 
@@ -260,7 +262,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
         configText = 'project-config:\n  project-name: demo\n'
         chartPresent = false
         runPipeline()
-        assertEquals(['computeVersion'], calls*.name)
+        assertEquals(['computeVersion', 'trivySecretScan', 'secobserveGate'], calls*.name)
         assertJobStatusSuccess()
     }
 
@@ -537,7 +539,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
 
     @Test
     void disabledFlagsAndAbsentChartSkipAllOptionalStagesAndAgents() {
-        configText = 'project-config:\n  project-name: demo\n'
+        configText = 'project-config:\n  project-name: demo\n  pipeline-steps:\n    trivy-secret-scan: false\n'
         chartPresent = false
         featureBranch()
         runPipeline()

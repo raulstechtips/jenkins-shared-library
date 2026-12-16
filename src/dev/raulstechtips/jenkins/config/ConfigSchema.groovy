@@ -24,9 +24,11 @@ class ConfigSchema implements Serializable {
         Map flags = [:]
         ['helm-test', 'trivy-scan', 'opengrep-scan', 'unit-test',
             'build-docker-image', 'helm-package-upload', 'helm-install',
-            'helm-clean-install', 'argo-deploy', 'skip-trivy-secret-scan'].each { String flag ->
+            'helm-clean-install', 'argo-deploy'].each { String flag ->
             flags[flag] = [type: 'boolean', defaultValue: false]
         }
+        // The only flag that is on by default, so repos that do not set it keep the secret scan.
+        flags['trivy-secret-scan'] = [type: 'boolean', defaultValue: true]
         if (type in ['java', 'python', 'node']) {
             flags.build = [type: 'boolean', defaultValue: false]
         }
