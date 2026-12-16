@@ -107,6 +107,8 @@ class BuildDockerImageTest extends BasePipelineTest {
         assertEquals(1, executors.size())
         Map executor = executors[0]
         assertEquals('kaniko', executor.container)
+        assertEquals('true', executor.environment.FF_KANIKO_SCOPED_DOCKERIGNORE,
+            'An allowlist .dockerignore must not drop COPY --from files from the cache key')
         assertEquals(['ghcr', 'harbor'], executor.scopes)
         assertEquals(2, executor.text.count('--destination '))
         assertEquals(['--context', 'plugins', '--dockerfile', 'plugins/Dockerfile',
