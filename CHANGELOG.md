@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+### Fixed
+
+## [1.1.0] - 2026-12-16
+
+Fixed build caching and minor scanning updates
+
+### Changed
+
 - Hotfix: Update Trivy from 0.70.0 to 0.77.0, which no longer crashes on the CSAF documents of the Rancher VEX repository, and run the Trivy image scan with `--ignore-unfixed` and `--vex repo`, with the repositories of the new `project-config.vex-repos` list first and the global Aqua VEX Hub from `trivy-vex-repos.yaml` last.
 
 - [DEVSECOPS-220](https://raulstechtips.atlassian.net/browse/DEVSECOPS-220)
@@ -151,5 +159,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [DEVSECOPS-190](https://raulstechtips.atlassian.net/browse/DEVSECOPS-190)
   - Set the build version in the local chart before direct Helm installation, and render and lint the combined deployment override files in deployment order.
 
-[Unreleased]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.0.0...HEAD
+[Unreleased]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.1.0...HEAD
+[1.1.0]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.0.0...1.1.0
 [1.0.0]: https://github.com/raulstechtips/jenkins-shared-library/releases/tag/1.0.0
