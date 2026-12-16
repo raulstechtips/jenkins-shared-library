@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Hotfix: Run Kaniko with `FF_KANIKO_SCOPED_DOCKERIGNORE=true`, so an allowlist `.dockerignore` (`*` or `**` first) no longer drops `COPY --from` files from the layer cache key and publishes images with stale application code.
+
 ## [1.0.0] - 2026-12-11
 
 ### Added

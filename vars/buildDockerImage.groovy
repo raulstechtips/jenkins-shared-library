@@ -14,6 +14,8 @@ import dev.raulstechtips.jenkins.helpers.RegistryCatalog
  * digest file readable for the agent user that reads it. The registry config is deleted afterwards, also when
  * the build fails.
  * RUN and COPY layers use a shared registry cache at IMAGE-PREFIX/NAME-build-cache.
+ * FF_KANIKO_SCOPED_DOCKERIGNORE=true keeps .dockerignore out of the cache key of COPY --from. Without it, an
+ * allowlist .dockerignore (* or ** first) drops the copied stage files from the key, and Kaniko serves a stale layer.
  * GHCR takes priority when both publish targets are selected, regardless of their order.
  *
  * @param cfg the loaded config. Reads publish-targets, docker-image, version, gitCommit and gitUrl.
@@ -32,7 +34,8 @@ def call(Map cfg) {
     }
     Map image = cfg['docker-image']
     Map cacheTarget = targets.find { it.name == 'ghcr' } ?: targets[0]
-    List buildEnv = ['BUILD_CONTEXT=' + image.context, 'BUILD_DOCKERFILE=' + image.dockerfile]
+    List buildEnv = ['BUILD_CONTEXT=' + image.context, 'BUILD_DOCKERFILE=' + image.dockerfile,
+        'FF_KANIKO_SCOPED_DOCKERIGNORE=true']
     buildEnv << 'BUILD_CACHE_REPO=' + cacheTarget.registry['image-prefix'] + '/' + image.name + '-build-cache'
     String command = '/kaniko/executor --context "$BUILD_CONTEXT" --dockerfile "$BUILD_DOCKERFILE"'
     List<String> buildArgs = BuildArgs.resolve(image['build-args'] as List,
