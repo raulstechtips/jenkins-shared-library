@@ -112,6 +112,31 @@ class TrivyImageScanTest extends TrivyTestSupport {
     }
 
     @Test
+    void writesRepoVexReposBeforeGlobalListWithUniqueNames() {
+        cfg.upstreamImages = []
+        cfg['vex-repos'] = ['https://github.com/rancher/vexhub', 'https://github.com/aquasecurity/vexhub']
+
+        loadScript('vars/trivyImageScan.groovy').call(cfg, builtRef())
+
+        Map config = new groovy.json.JsonSlurper().parseText(written['.pipeline/trivy-home/.trivy/vex/repository.yaml'])
+        assertEquals([
+            [name: 'github.com-rancher-vexhub', url: 'https://github.com/rancher/vexhub', enabled: true],
+            [name: 'github.com-aquasecurity-vexhub', url: 'https://github.com/aquasecurity/vexhub', enabled: true]
+        ], config.repositories)
+        assertScanCommands('image', 1)
+    }
+
+    @Test
+    void usesOnlyGlobalVexReposByDefault() {
+        cfg.upstreamImages = []
+
+        loadScript('vars/trivyImageScan.groovy').call(cfg, builtRef())
+
+        Map config = new groovy.json.JsonSlurper().parseText(written['.pipeline/trivy-home/.trivy/vex/repository.yaml'])
+        assertEquals(['https://github.com/aquasecurity/vexhub'], config.repositories*.url)
+    }
+
+    @Test
     void choosesCredentialsFromImageHostInsteadOfFirstPublishTarget() {
         cfg.upstreamImages = []
         cfg['publish-targets'] = ['ghcr', 'harbor']

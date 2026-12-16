@@ -46,6 +46,8 @@ class ConfigSchema implements Serializable {
             'secobserve-url': [type: 'string', defaultValue: 'https://sec.prod.raulstechtips.dev'],
             'secobserve-credentials-id': [type: 'string', defaultValue: 'jenkins-secobserve'],
             'security-gate-fail': [type: 'boolean', defaultValue: false],
+            // Extra Trivy VEX repository URLs, tried before the global list in trivy-vex-repos.yaml.
+            'vex-repos': [type: 'list', defaultValue: []],
             'helm-image-tag-path': [type: 'string', defaultValue: ''],
             'docker-image': [type: 'map', children: [
                 name: [type: 'string', defaultValue: null],

@@ -18,13 +18,14 @@ class ConfigValidatorTest {
         Map cfg = ConfigValidator.validate(raw, type)
         Set expected = ['project-name', 'project-description', 'project-namespace',
             'publish-targets', 'test-command', 'helm-overrides', 'argo-deploy-targets', 'argo-release-targets', 'argo-all-chart-sources', 'secobserve-url',
-            'secobserve-credentials-id', 'security-gate-fail',
+            'secobserve-credentials-id', 'security-gate-fail', 'vex-repos',
             'helm-image-tag-path', 'docker-image', 'pipeline-steps'] as Set
         if (type in ['java', 'python', 'node']) {
             expected.add('build-command')
         }
         assertEquals(expected, cfg.keySet())
         assertEquals(['name', 'dockerfile', 'context', 'build-args'] as Set, cfg['docker-image'].keySet())
+        assertEquals([], cfg['vex-repos'])
         assertEquals([], cfg['docker-image']['build-args'])
         Set flags = ['helm-test', 'trivy-scan', 'opengrep-scan', 'unit-test',
             'build-docker-image', 'helm-package-upload', 'helm-install',
@@ -78,6 +79,18 @@ class ConfigValidatorTest {
     @Test void clusterRejectsBuildFlag() { invalid('cluster-build', 'project-config.pipeline-steps.build') }
     @Test void tagPathNeedsImageBuild() { invalid('tag-without-image', 'project-config.helm-image-tag-path') }
     @Test void targetsMustBeUnique() { invalid('duplicate-targets', 'project-config.publish-targets') }
+    @Test void vexReposMustBeUniqueHttpsUrls() {
+        String url = 'https://github.com/rancher/vexhub'
+        Map cfg = ConfigValidator.validate(['project-config': ['project-name': 'demo', 'vex-repos': [url]]], 'cluster')
+        assertEquals([url], cfg['vex-repos'])
+        def ex = assertThrows(IllegalArgumentException) {
+            ConfigValidator.validate(['project-config': ['project-name': 'demo',
+                'vex-repos': ['http://example.com/vex', 'https://a b', url, url]]], 'cluster')
+        }
+        assertEquals(["'project-config.vex-repos[0]' must be an https:// URL with no spaces.",
+            "'project-config.vex-repos[1]' must be an https:// URL with no spaces.",
+            "'project-config.vex-repos' must not contain duplicates."], ex.message.readLines())
+    }
     @Test void chartPublishNeedsTargets() { invalid('chart-without-targets', 'project-config.publish-targets') }
     @Test void rejectsRemovedTrivySeverityPolicy() { invalid('trivy-severity', 'project-config.trivy-fail-on') }
     @Test void collectsEveryErrorOnSeparateLines() {

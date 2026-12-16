@@ -15,6 +15,7 @@ abstract class TrivyTestSupport extends BasePipelineTest {
     List<String> reads
     List<Map> searches
     Map<String, List<String>> files
+    Map<String, String> written
     Set<String> existing
     List<List> engineCalls
     List<String> logins
@@ -32,12 +33,13 @@ abstract class TrivyTestSupport extends BasePipelineTest {
         super.setUp()
         cfg = ['project-name': 'demo', 'project-namespace': null, version: '1.2.3',
             'publish-targets': ['ghcr'], 'docker-image': [name: 'demo'],
-            'trivy-fail-on': [], chartPresent: true, securityReports: []]
+            'trivy-fail-on': [], 'vex-repos': [], chartPresent: true, securityReports: []]
         shells = []
         messages = []
         reads = []
         searches = []
         files = [:]
+        written = [:]
         existing = [] as Set
         engineCalls = []
         logins = []
@@ -65,6 +67,7 @@ abstract class TrivyTestSupport extends BasePipelineTest {
             new File('resources/' + path).text
         }
         helper.registerAllowedMethod('readYaml', [Map]) { Map args -> new Yaml().load(args.text) }
+        helper.registerAllowedMethod('writeFile', [Map]) { Map args -> written[args.file] = args.text }
         helper.registerAllowedMethod('readFile', [String]) { String path ->
             reads.add(path)
             if (path == 'charts/Chart.yaml') {
@@ -151,6 +154,10 @@ abstract class TrivyTestSupport extends BasePipelineTest {
             String format = kind == 'image' ? 'cyclonedx' : (kind == 'config' ? 'sarif' : 'json')
             assertTrue(it.script.contains('--format ' + format + ' --output '))
             assertTrue(it.script.contains('.pipeline/reports/trivy-'))
+            if (kind == 'image') {
+                assertTrue(it.script.contains('XDG_DATA_HOME="$PWD/.pipeline/trivy-home" trivy image '))
+                assertTrue(it.script.contains(' --vex repo --ignore-unfixed '))
+            }
         }
     }
 
