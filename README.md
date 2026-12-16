@@ -301,6 +301,7 @@ The table shows each key under `project-config`.
 | `secobserve-url` | string | `https://sec.prod.raulstechtips.dev` | SecObserve base URL. |
 | `secobserve-credentials-id` | string | `jenkins-secobserve` | Jenkins secret-text credential containing the SecObserve API token. |
 | `security-gate-fail` | boolean | `false` | A failed SecObserve gate marks only the gate stage unstable and continues, while the separate GitHub check fails. Set `true` to fail the build and block chart version updates, release publication and Argo deployment. Operational errors always fail. |
+| `vex-repos` | list of string | `[]` | Each item must be an `https://` URL with no spaces. No duplicates. More Trivy VEX repositories for the image scan of this repo. Trivy uses them before the global list. See [Image-scan gate](#image-scan-gate). |
 | `docker-image` | map | see the child keys | Allowed child keys: `name`, `dockerfile`, `context`, `build-args`. |
 | `docker-image.name` | string | value of `project-name` | Must match `^[a-z0-9]+([._-][a-z0-9]+)*$`. The library checks the pattern only when `build-docker-image` is true. |
 | `docker-image.dockerfile` | string | `Dockerfile` | Must be a non-empty path relative to the repo root. |
@@ -506,6 +507,26 @@ not every image under an organization registry prefix.
 When chart publication updates `helm-image-tag-path`, the pipeline renders the chart again
 and refreshes its image list before scanning. Explicit old-tag references in CI overrides
 remain separate scan targets.
+
+The image scan leaves out findings that have no fixed version (`--ignore-unfixed`).
+It also applies VEX repositories (`--vex repo`). Trivy uses the first repository that has a
+statement for the package, in this order:
+
+1. The URLs in `vex-repos`, in list order.
+2. The global list in `resources/dev/raulstechtips/jenkins/trivy-vex-repos.yaml`. It has only Aqua VEX Hub.
+
+Add a vendor repository only to the repos that scan that vendor's images. Example: Longhorn uses the
+SUSE Rancher repository, which SUSE limits to its own images.
+
+```yaml
+project-config:
+  vex-repos:
+    - https://github.com/rancher/vexhub
+```
+
+The library writes the Trivy file `.pipeline/trivy-home/.trivy/vex/repository.yaml` and sets
+`XDG_DATA_HOME` to `.pipeline/trivy-home` for the scan. Trivy has no command-line option for
+repository URLs.
 
 ### SecObserve security gate
 

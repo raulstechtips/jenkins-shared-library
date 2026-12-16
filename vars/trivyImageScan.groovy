@@ -1,15 +1,22 @@
 import com.cloudbees.groovy.cps.NonCPS
+import groovy.json.JsonOutput
 import dev.raulstechtips.jenkins.helpers.RegistryCatalog
 import dev.raulstechtips.jenkins.helpers.ShellQuote
 import java.security.MessageDigest
 
 /**
  * Scans built and rendered images into CycloneDX reports for SecObserve.
+ * Findings with no fixed version are left out. Trivy applies the VEX repositories of
+ * project-config.vex-repos first, then the global list in trivy-vex-repos.yaml.
  * cfg.securityReports is initialized by the pipeline. Scanner errors fail the build.
  */
 def call(Map cfg, String builtImageRef) {
     List upstream = cfg.containsKey('upstreamImages') ? cfg.upstreamImages : upstreamImages(cfg)
     Map registries = readYaml(text: libraryResource('dev/raulstechtips/jenkins/registries.yaml'))
+    List globalVexRepos = readYaml(text: libraryResource('dev/raulstechtips/jenkins/trivy-vex-repos.yaml')).repositories
+    // Trivy reads VEX repositories only from <XDG_DATA_HOME>/.trivy/vex/repository.yaml.
+    writeFile(file: '.pipeline/trivy-home/.trivy/vex/repository.yaml',
+        text: vexRepositoryConfig(cfg['vex-repos'] + globalVexRepos))
     Set seen = [] as Set
     Map builtAliases = [:]
     if (builtImageRef) {
@@ -75,7 +82,8 @@ private void scanImage(Map image, Map cfg, Map registries) {
         sh 'mkdir -p .pipeline/reports'
         String ignore = fileExists('.trivyignore.yaml') ? ' --ignorefile .trivyignore.yaml' :
             (fileExists('.trivyignore') ? ' --ignorefile .trivyignore' : '')
-        String command = 'trivy image --scanners vuln --format cyclonedx --output ' + ShellQuote.quote(report) +
+        String command = 'XDG_DATA_HOME="$PWD/.pipeline/trivy-home" trivy image --scanners vuln ' +
+            '--vex repo --ignore-unfixed --format cyclonedx --output ' + ShellQuote.quote(report) +
             ' --exit-code 0' + ignore + ' ' + ShellQuote.quote(ref)
         if (target) {
             withRegistryLogin(target) {
@@ -87,6 +95,14 @@ private void scanImage(Map image, Map cfg, Map registries) {
         sh 'test -s ' + ShellQuote.quote(report)
     }
     cfg.securityReports.add([path: report, service: image.service, docker_image_name_tag: image.origin])
+}
+
+@NonCPS
+private String vexRepositoryConfig(List urls) {
+    // Trivy uses the name as the cache directory of the repository, so it must be unique.
+    JsonOutput.toJson([repositories: urls.unique(false).collect { String url ->
+        [name: url.replaceFirst('^https://', '').replaceAll('[^A-Za-z0-9._-]', '-'), url: url, enabled: true]
+    }])
 }
 
 @NonCPS

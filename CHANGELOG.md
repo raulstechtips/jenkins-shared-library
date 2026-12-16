@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Hotfix: Update Trivy from 0.70.0 to 0.77.0, which no longer crashes on the CSAF documents of the Rancher VEX repository, and run the Trivy image scan with `--ignore-unfixed` and `--vex repo`, with the repositories of the new `project-config.vex-repos` list first and the global Aqua VEX Hub from `trivy-vex-repos.yaml` last.
+
 - [DEVSECOPS-220](https://raulstechtips.atlassian.net/browse/DEVSECOPS-220)
   - Separate the Trivy secret scan from the other Trivy scans with its own step flag, `pipeline-steps.trivy-secret-scan` (default `true`). The `Trivy secret scan` stage runs only on this flag, and `trivy-scan` now controls only the Trivy image and chart scans. The agent pod gets the `trivy` container when either flag is `true`. All pipelines, including `infisicalConfigurablePipeline`, use it, so the Infisical fork can set it to `false`, because upstream test fixtures contain keys.
 

@@ -1,0 +1,4 @@
+# VEX repositories for every Trivy image scan, in priority order.
+# trivyImageScan puts the repo's project-config.vex-repos before these.
+repositories:
+  - https://github.com/aquasecurity/vexhub

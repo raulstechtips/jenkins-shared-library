@@ -18,7 +18,8 @@ class ConfigValidator implements Serializable {
      * when helm-install or helm-clean-install is true; that test-command is set when unit-test is
      * true and build-command when build is true; that publish-targets has no duplicates and is not
      * empty when build-docker-image or helm-package-upload is true; that each argo-deploy-targets
-     * and argo-release-targets entry has the project-name format and that each list has no duplicates; the docker-image.name format
+     * and argo-release-targets entry has the project-name format and that each list has no duplicates;
+     * that each vex-repos entry is an https URL with no spaces and that the list has no duplicates; the docker-image.name format
      * when build-docker-image is true; that docker-image.dockerfile and docker-image.context are
      * paths relative to the repo root and each helm-overrides entry is relative to charts/;
  * that each docker-image.build-args entry is NAME=VALUE with a valid argument name;
@@ -83,6 +84,15 @@ class ConfigValidator implements Serializable {
                 if (argoTargets != null && argoTargets.unique(false).size() != argoTargets.size()) {
                     errors.add("'project-config.${argoKey}' must not contain duplicates.")
                 }
+            }
+            List vexRepos = cfg['vex-repos']
+            vexRepos?.eachWithIndex { String url, int index ->
+                if (url != null && !(url ==~ /^https:\/\/\S+$/)) {
+                    errors.add("'project-config.vex-repos[${index}]' must be an https:// URL with no spaces.")
+                }
+            }
+            if (vexRepos != null && vexRepos.unique(false).size() != vexRepos.size()) {
+                errors.add("'project-config.vex-repos' must not contain duplicates.")
             }
             if (image != null) {
                 if (!(raw['project-config']['docker-image'] instanceof Map) ||
