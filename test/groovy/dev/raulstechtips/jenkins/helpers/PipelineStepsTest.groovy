@@ -196,6 +196,16 @@ class PipelineStepsTest {
     }
 
     @Test
+    void skipTrivySecretScanTurnsOffOnlyTheSecretScan() {
+        Map cfg = [buildKind: 'branch', digest: 'sha256:' + ('a' * 64),
+            'pipeline-steps': ['trivy-scan': true, 'skip-trivy-secret-scan': true]]
+        assertFalse(PipelineSteps.shouldRun(cfg, 'trivy-secret-scan'))
+        assertTrue(PipelineSteps.shouldRun(cfg, 'trivy-image-scan'))
+        cfg['pipeline-steps']['skip-trivy-secret-scan'] = false
+        assertTrue(PipelineSteps.shouldRun(cfg, 'trivy-secret-scan'))
+    }
+
+    @Test
     void planAndDecisionsReadImageInputsAtTheTimeOfTheCall() {
         Map cfg = [buildKind: 'branch', 'pipeline-steps': ['trivy-scan': true]]
         assertEquals([], PipelineSteps.plan(cfg, ['trivy-image-scan']))

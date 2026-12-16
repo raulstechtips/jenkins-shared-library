@@ -362,6 +362,7 @@ Put the flags under `pipeline-steps`. Every flag is `false` by default.
 | (none, when `charts/Chart.yaml` exists) | `renderChart` | all | all |
 | `helm-test` | `helmTest`, which runs `helmDependencyBuild`, `helmLint`, `helmUnitTest` and `kubeconformCheck` | all | all |
 | `trivy-scan` | `trivySecretScan` early, then `trivyImageScan` and `trivyChartScan` after publication | all | all |
+| `skip-trivy-secret-scan` | Turns off only `trivySecretScan` when `trivy-scan` is true. The image and chart scans still run. Use it for a repo that you do not own, where test fixtures contain keys. | all | all |
 | `opengrep-scan` | `opengrepScan` after publication | all | all |
 | `build` | `runBuildCommand` | java, python, node | all |
 | `unit-test` | `runTestCommand` | all | all |
@@ -403,7 +404,7 @@ After all stages, the build archives `.pipeline/reports/**`.
 
 1. `Checkout`. Runs `checkout scm`. Then it applies the bot-commit skip rule (see below). Else it calculates the version, sets it as the build name, and runs `releasePipeline.prepare` in a release run.
 2. `Render`. Runs when `charts/Chart.yaml` exists. Runs `renderChart`. With `trivy-scan`, it also collects the upstream images from the render.
-3. `Trivy secret scan` (`trivy-scan`). This is a separate early stage. Any secret finding fails the build.
+3. `Trivy secret scan` (`trivy-scan`, unless `skip-trivy-secret-scan`). This is a separate early stage. Any secret finding fails the build.
 4. `Helm test` (`helm-test`).
 5. `Unit test` (`unit-test`). Runs in the `shell` container before image publication.
 6. `Prepare image context`, then `Build image` (`build-docker-image`). Stashes the prepared files and build outputs on the main pod, then restores them on a pod from the `builder` template.
@@ -421,7 +422,7 @@ After all stages, the build archives `.pipeline/reports/**`.
 
 1. `Checkout`. The same as the cluster pipeline. The version file is `gradle.properties`. Only a release run writes it.
 2. `Render`. The same as the cluster pipeline.
-3. `Trivy secret scan` (`trivy-scan`), as a separate early stage.
+3. `Trivy secret scan` (`trivy-scan`, unless `skip-trivy-secret-scan`), as a separate early stage.
 4. `Build` (`build`). Runs `build-command` in the `jdk` container.
 5. `Unit test` (`unit-test`). Runs `test-command` in the `jdk` container.
 6. `Helm test`, `Prepare image context`, `Build image`, `Package and upload chart`, `Opengrep scan`, `Trivy image scan`, `Trivy chart scan`, `Helm clean install` or `Helm install`, `SecObserve security gate`, `Update chart version`, `Release`, then `Argo deploy`. These have the same rules as in the cluster pipeline.
@@ -457,7 +458,7 @@ For `raulstechtips/secrets-manager` only. It loads the config with the cluster s
    `infisical` (the Infisical CLI), whose pin stays. Debian keeps only the newest version of
    a package, so an old pin stops the build. Nothing is committed. Each removed pin is
    logged and written to `.pipeline/reports/apt-unpin.txt`.
-3. `Trivy secret scan` (`trivy-scan`).
+3. `Trivy secret scan` (`trivy-scan`, unless `skip-trivy-secret-scan`).
 4. `Prepare image context`, then `Build image` (`build-docker-image`) on the `builder-large`
    agent from the `jenkins` chart, whose Kaniko container requests 10Gi of memory with a 12Gi limit.
 5. `Opengrep scan` (`opengrep-scan`), then `Trivy image scan` (`trivy-scan`) on the built image.

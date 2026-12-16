@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- [DEVSECOPS-208](https://raulstechtips.atlassian.net/browse/DEVSECOPS-208)
+  - Add the `pipeline-steps.skip-trivy-secret-scan` flag (default `false`). When it is `true`, the `Trivy secret scan` stage does not run, and the Trivy image and chart scans still run with `trivy-scan`. All pipelines, including `infisicalConfigurablePipeline`, use it, so the Infisical fork can build although upstream test fixtures contain keys.
+
 ### Changed
 
 ### Fixed
