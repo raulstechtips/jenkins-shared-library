@@ -18,7 +18,7 @@ class LanguageConfigurablePipelineTest extends LanguagePipelineTestSupport {
         assertEquals(['custom', 'custom'],
             calls.findAll { it.name in ['runBuildCommand', 'runTestCommand'] }*.argument)
         assertEquals('skip/**', stashes[0].excludes)
-        assertEquals(['tools', 'node'], pod().spec.containers*.name)
+        assertEquals(['tools', 'trivy', 'node'], pod().spec.containers*.name)
         assertJobStatusSuccess()
     }
 

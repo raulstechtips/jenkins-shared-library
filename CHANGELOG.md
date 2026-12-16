@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - [DEVSECOPS-220](https://raulstechtips.atlassian.net/browse/DEVSECOPS-220)
-  - Separate the Trivy secret scan from the other Trivy scans with the new `pipeline-steps.skip-trivy-secret-scan` flag (default `false`). When it is `true`, the `Trivy secret scan` stage does not run, and the Trivy image and chart scans still run with `trivy-scan`. All pipelines, including `infisicalConfigurablePipeline`, use it, so the Infisical fork can build although upstream test fixtures contain keys.
+  - Separate the Trivy secret scan from the other Trivy scans with its own step flag, `pipeline-steps.trivy-secret-scan` (default `true`). The `Trivy secret scan` stage runs only on this flag, and `trivy-scan` now controls only the Trivy image and chart scans. The agent pod gets the `trivy` container when either flag is `true`. All pipelines, including `infisicalConfigurablePipeline`, use it, so the Infisical fork can set it to `false`, because upstream test fixtures contain keys.
 
 ### Fixed
 

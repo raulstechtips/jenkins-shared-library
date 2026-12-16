@@ -353,7 +353,7 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
 
     @Test
     void disabledFlagsAndAbsentChartSkipOptionalStagesAndAgents() {
-        configText = 'project-config:\n  project-name: demo\n'
+        configText = 'project-config:\n  project-name: demo\n  pipeline-steps:\n    trivy-secret-scan: false\n'
         runPipeline()
         assertEquals(['Checkout'], leafStages())
         assertEquals(['computeVersion'], calls*.name)
@@ -365,8 +365,9 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
     void scanFlagsAreIndependentAndDoNotDisableBuildOrUnitTest() {
         configText = configText.replace('trivy-scan: true', 'trivy-scan: false')
         runPipeline()
-        assertEquals(['Checkout', 'Build', 'Unit test', 'Opengrep scan', 'SecObserve security gate'], leafStages())
-        assertFalse(calls*.name.any { it.startsWith('trivy') })
+        assertEquals(['Checkout', 'Trivy secret scan', 'Build', 'Unit test', 'Opengrep scan', 'SecObserve security gate'],
+            leafStages())
+        assertEquals(['trivySecretScan'], calls*.name.findAll { it.startsWith('trivy') })
     }
 
     @Test
