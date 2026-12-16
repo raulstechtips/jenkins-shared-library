@@ -28,7 +28,7 @@ class ConfigValidatorTest {
         assertEquals([], cfg['docker-image']['build-args'])
         Set flags = ['helm-test', 'trivy-scan', 'opengrep-scan', 'unit-test',
             'build-docker-image', 'helm-package-upload', 'helm-install',
-            'helm-clean-install', 'argo-deploy'] as Set
+            'helm-clean-install', 'argo-deploy', 'skip-trivy-secret-scan'] as Set
         if (type in ['java', 'python', 'node']) {
             flags.add('build')
         }

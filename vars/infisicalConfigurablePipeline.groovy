@@ -1,4 +1,5 @@
 import dev.raulstechtips.jenkins.helpers.InfisicalReleases
+import dev.raulstechtips.jenkins.helpers.PipelineSteps
 import dev.raulstechtips.jenkins.helpers.RegistryCatalog
 
 /**
@@ -7,7 +8,8 @@ import dev.raulstechtips.jenkins.helpers.RegistryCatalog
  * It loads project-pipeline-config.yaml with the cluster shape and runs: checkout and version,
  * the apt unpin of the image Dockerfile (the infisical CLI pin stays), the Trivy secret scan,
  * the image build on the builder agent, optional opengrep scan, Trivy image scan and SecObserve
- * security gate. The Trivy scans run when trivy-scan is true. The image build runs when
+ * security gate. The Trivy scans run when trivy-scan is true; skip-trivy-secret-scan turns off
+ * only the secret scan. The image build runs when
  * build-docker-image is true. There are no unit tests, Helm steps or deploys.
  *
  * The version is TAG-release-HEAD5-BUILD, from the branch name, the head commit and the build
@@ -70,7 +72,7 @@ def call() {
                     }
                     stage('Trivy secret scan') {
                         when {
-                            expression { cfg['pipeline-steps']['trivy-scan'] }
+                            expression { PipelineSteps.shouldRun(cfg, 'trivy-secret-scan') }
                         }
                         steps {
                             trivySecretScan(cfg)

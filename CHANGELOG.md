@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- [DEVSECOPS-220](https://raulstechtips.atlassian.net/browse/DEVSECOPS-220)
+  - Separate the Trivy secret scan from the other Trivy scans with the new `pipeline-steps.skip-trivy-secret-scan` flag (default `false`). When it is `true`, the `Trivy secret scan` stage does not run, and the Trivy image and chart scans still run with `trivy-scan`. All pipelines, including `infisicalConfigurablePipeline`, use it, so the Infisical fork can build although upstream test fixtures contain keys.
+
 ### Fixed
 
 - Hotfix: Run Kaniko with `FF_KANIKO_SCOPED_DOCKERIGNORE=true`, so an allowlist `.dockerignore` (`*` or `**` first) no longer drops `COPY --from` files from the layer cache key and publishes images with stale application code.
