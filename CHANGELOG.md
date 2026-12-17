@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - [DEVSECOPS-220](https://raulstechtips.atlassian.net/browse/DEVSECOPS-220)
+  - Increase the Jenkins Sonar scanner container memory limit from 4Gi to 6Gi.
   - Raise the Jenkins Sonar scanner container memory limit from 2Gi to 4Gi for large scans.
   - Prevent missing Git objects during Infisical release pushes. Check remote refs first, then fetch full history only for the base release and selected tags.
 

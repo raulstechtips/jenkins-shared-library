@@ -77,7 +77,7 @@ class AgentPodYamlTest extends BasePipelineTest {
 
         assertEquals(['tools', 'helm', 'kubeconform', 'trivy', 'sonarqube'], result.spec.containers*.name)
         assertTrue(result.spec.containers.every { it.image.contains('@sha256:') })
-        assertEquals([tools: '1Gi', helm: '1Gi', kubeconform: '1Gi', trivy: '2Gi', sonarqube: '4Gi'],
+        assertEquals([tools: '1Gi', helm: '1Gi', kubeconform: '1Gi', trivy: '2Gi', sonarqube: '6Gi'],
             result.spec.containers.collectEntries { [(it.name): it.resources.limits.memory] })
     }
 
