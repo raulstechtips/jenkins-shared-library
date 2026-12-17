@@ -15,13 +15,19 @@ class OpengrepScanTest extends BasePipelineTest {
     private static final String RULES_PATH = 'dev/raulstechtips/jenkins/opengrep-rules.yaml'
     private static final String TOOLS_PATH = 'dev/raulstechtips/jenkins/tools.yaml'
     private static final String REPORT = '.pipeline/reports/opengrep.sarif'
+    private static final String SOURCE = '.pipeline/opengrep-source.test'
+    private static final String HEAD = '1234567890abcdef1234567890abcdef12345678'
 
     private List<String> files
+    private List<String> headFiles
     private List<Map> findFilesCalls
     private List<Map> shCalls
     private List<String> libraryResources
     private List<String> readFiles
     private String currentContainer
+    private String currentDir
+    private Map jenkinsEnv
+    private String revisionHead
     private String rulesText
     private String toolsText
     private String reportText
@@ -33,11 +39,16 @@ class OpengrepScanTest extends BasePipelineTest {
     void setUp() throws Exception {
         super.setUp()
         files = []
+        headFiles = []
         findFilesCalls = []
         shCalls = []
         libraryResources = []
         readFiles = []
         currentContainer = null
+        currentDir = null
+        jenkinsEnv = [:]
+        binding.setVariable('env', jenkinsEnv)
+        revisionHead = HEAD
         rulesText = new File('resources/' + RULES_PATH).text
         toolsText = new File('resources/' + TOOLS_PATH).text
         // Native SARIF fields used by SecObserve v1.68's generic SARIF parser.
@@ -54,7 +65,7 @@ class OpengrepScanTest extends BasePipelineTest {
                 "region":{"startLine":1,"endLine":1}}}]}]
           }]
         }'''
-        cfg = [securityReports: []]
+        cfg = [securityReports: [], 'pipeline-steps': [sonarqube: false]]
         scannerFailure = false
 
         helper.registerAllowedMethod('libraryResource', [String]) { String path ->
@@ -74,9 +85,23 @@ class OpengrepScanTest extends BasePipelineTest {
             findFilesCalls << args
             List<Pattern> excludes = splitGlobs(args.excludes as String).collect { globToRegex(it) }
             Pattern include = globToRegex(args.glob as String)
-            files.findAll { String f ->
+            (currentDir == SOURCE ? headFiles : files).findAll { String f ->
                 include.matcher(f).matches() && !excludes.any { it.matcher(f).matches() }
             }.collect { String f -> [path: f, name: f.tokenize('/').last()] } as Object[]
+        }
+        helper.registerAllowedMethod('dir', [String, Closure]) { String path, Closure body ->
+            currentDir = path
+            try {
+                body.call()
+            } finally {
+                currentDir = null
+            }
+        }
+        helper.registerAllowedMethod('scmRevision', []) { -> [head: revisionHead, base: 'b' * 40] }
+        helper.registerAllowedMethod('sh', [Map]) { Map args ->
+            shCalls << [container: currentContainer, script: args.script]
+            assertTrue(args.returnStdout)
+            SOURCE + '\n'
         }
         helper.registerAllowedMethod('container', [String, Closure]) { String name, Closure body ->
             String previous = currentContainer
@@ -95,6 +120,8 @@ class OpengrepScanTest extends BasePipelineTest {
             0
         }
         helper.registerAllowedMethod('readFile', [String]) { String path ->
+            assertNull(currentDir, 'read the report from the original workspace')
+            assertFalse(cfg.opengrepSarif as boolean, 'do not publish before reading and validating SARIF')
             readFiles << path
             reportText
         }
@@ -209,12 +236,14 @@ class OpengrepScanTest extends BasePipelineTest {
     @Test
     void noLanguageLogsAndReturnsWithoutContainersOrReport() {
         files = ['README.md', 'LICENSE']
+        cfg.opengrepSarif = true
 
         def result = scan(['ERROR'])
 
         assertTrue(shCalls.isEmpty())
         assertTrue(readFiles.isEmpty())
         assertTrue(cfg.securityReports.empty)
+        assertFalse(cfg.opengrepSarif as boolean)
         assertTrue(echoes().any { it.toLowerCase().contains('no ') && it.toLowerCase().contains('language') },
             'a log line explaining the skip is expected: ' + echoes())
         assertNull(result)
@@ -273,24 +302,28 @@ class OpengrepScanTest extends BasePipelineTest {
 
     @ParameterizedTest
     @ValueSource(strings = ['ERROR', 'WARNING', 'INFO'])
-    void registersCompatibleSarifWithoutLocalFindingGate(String severity) {
+    void publishesCompatibleSarifForSonarWithoutChangingSecurityReports(String severity) {
         files = ['a.sh']
+        cfg.securityReports << [path: 'existing.sarif', service: 'trivy-config:test']
 
         scan([severity])
 
         assertEquals([REPORT], readFiles)
-        assertEquals([[path: REPORT, service: 'opengrep:source']], cfg.securityReports)
+        assertEquals(true, cfg.opengrepSarif)
+        assertEquals([[path: 'existing.sarif', service: 'trivy-config:test']], cfg.securityReports)
         assertTrue(scanCommand().contains('--strict --no-error'))
     }
 
     @Test
     void operationalShellErrorsFailWithoutRegisteringReport() {
         files = ['a.sh']
+        cfg.opengrepSarif = true
         scannerFailure = true
 
         assertThrows(IllegalStateException) { scan() }
 
         assertTrue(cfg.securityReports.empty)
+        assertFalse(cfg.opengrepSarif as boolean)
         assertTrue(readFiles.empty)
     }
 
@@ -302,6 +335,7 @@ class OpengrepScanTest extends BasePipelineTest {
         assertThrows(IllegalArgumentException) { scan() }
 
         assertTrue(cfg.securityReports.empty)
+        assertFalse(cfg.opengrepSarif as boolean)
     }
 
     @Test
@@ -316,12 +350,13 @@ class OpengrepScanTest extends BasePipelineTest {
     }
 
     @Test
-    void emptyFindingsStillRegisterReportToResolveStaleObservations() {
+    void emptyFindingsStillPublishTheValidatedReport() {
         files = ['a.sh']
         reportText = '{"$schema":"https://json.schemastore.org/sarif-2.1.0.json","version":"2.1.0",' +
             '"runs":[{"tool":{"driver":{"name":"Opengrep OSS","rules":[]}},"results":[]}]}'
         scan()
-        assertEquals([[path: REPORT, service: 'opengrep:source']], cfg.securityReports)
+        assertEquals(true, cfg.opengrepSarif)
+        assertTrue(cfg.securityReports.empty)
     }
 
     @Test
@@ -341,6 +376,77 @@ class OpengrepScanTest extends BasePipelineTest {
         reportText = text
         assertThrows(IllegalArgumentException) { scan() }
         assertTrue(cfg.securityReports.empty)
+        assertFalse(cfg.opengrepSarif as boolean)
+    }
+
+    @Test
+    void sameRepoPrDetectsAndScansOnlyTheExactHeadWithWorkspaceSarif() {
+        jenkinsEnv.CHANGE_ID = '42'
+        cfg['pipeline-steps'].sonarqube = true
+        files = ['merge-only.py']
+        headFiles = ['head-only.sh', 'charts/app/templates/ignored.yaml']
+
+        scan()
+
+        String tools = inContainer('tools')*.script.join('\n')
+        assertTrue(tools.contains('mktemp -d .pipeline/opengrep-source.'))
+        assertTrue(tools.contains("git -C '${SOURCE}' fetch --quiet --no-tags --no-recurse-submodules \"\$PWD\" '${HEAD}'"))
+        assertTrue(tools.contains("checkout --quiet --detach '${HEAD}'"))
+        assertFalse(tools.contains("'${'b' * 40}'"))
+        String command = scanCommand()
+        assertTrue(command.contains("workspace=\"\$PWD\"\ncd '${SOURCE}'\n"))
+        assertEquals(['.pipeline/opengrep-rules/bash'],
+            configValues(command.replace('"$workspace"/', '')))
+        assertTrue(command.contains('--output "$workspace"/' + REPORT + ' --exclude charts --exclude .pipeline .'))
+        assertEquals([REPORT], readFiles)
+        assertEquals(true, cfg.opengrepSarif)
+        assertEquals("rm -rf -- '${SOURCE}'".toString(), shCalls.last().script)
+    }
+
+    @Test
+    void unsupportedPrHeadSkipsEvenWhenTheMergeContainsSupportedFiles() {
+        jenkinsEnv.CHANGE_ID = '42'
+        cfg['pipeline-steps'].sonarqube = true
+        cfg.opengrepSarif = true
+        files = ['merge-only.py']
+        headFiles = ['README.md']
+
+        scan()
+
+        assertTrue(inContainer('shell').isEmpty())
+        assertFalse(inContainer('tools').any { it.script.contains('curl ') })
+        assertTrue(readFiles.isEmpty())
+        assertFalse(cfg.opengrepSarif as boolean)
+        assertEquals("rm -rf -- '${SOURCE}'".toString(), shCalls.last().script)
+    }
+
+    @Test
+    void invalidPrHeadFailsBeforeRunningGit() {
+        jenkinsEnv.CHANGE_ID = '42'
+        cfg['pipeline-steps'].sonarqube = true
+        revisionHead = 'HEAD; invalid'
+
+        def failure = assertThrows(IllegalArgumentException) { scan() }
+
+        assertTrue(failure.message.contains('invalid PR head'))
+        assertTrue(shCalls.isEmpty())
+        assertFalse(cfg.opengrepSarif as boolean)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ['branch', 'fork', 'sonar-disabled'])
+    void scansMainWorkspaceWhenSonarWillNotAnalyzeThePrHead(String build) {
+        jenkinsEnv.CHANGE_ID = build == 'branch' ? null : '42'
+        jenkinsEnv.CHANGE_FORK = build == 'fork' ? 'external' : null
+        cfg['pipeline-steps'].sonarqube = build != 'sonar-disabled'
+        files = ['workspace.py']
+        revisionHead = 'must not be requested'
+
+        scan()
+
+        assertEquals(['.pipeline/opengrep-rules/python'], configValues(scanCommand()))
+        assertEquals(1, inContainer('tools').size())
+        assertEquals(true, cfg.opengrepSarif)
     }
 
     @Test

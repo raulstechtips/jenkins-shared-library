@@ -365,7 +365,7 @@ Put the flags under `pipeline-steps`. `trivy-secret-scan` and `sonarqube` defaul
 | `helm-test` | `helmTest`, which runs `helmDependencyBuild`, `helmLint`, `helmUnitTest` and `kubeconformCheck` | all | all |
 | `trivy-secret-scan` | `trivySecretScan`, early. **`true` by default.** Set it to `false` for a repo that you do not own, where test fixtures contain keys. | all | all |
 | `trivy-scan` | `trivyImageScan` and `trivyChartScan` after publication | all | all |
-| `opengrep-scan` | `opengrepScan` after publication | all | all |
+| `opengrep-scan` | Run OpenGrep once. The following SonarQube stage imports its validated SARIF report. | all | all |
 | `sonarqube` | Submit analysis to production SonarQube. Set to `false` to skip it. This is independent of OpenGrep. | all | branch and PR builds |
 | `build` | `runBuildCommand` | java, python, node | all |
 | `unit-test` | `runTestCommand` | all | all |
@@ -570,7 +570,9 @@ the reports, then read the current branch's gate. It never resets an existing pr
 Branch records and PR records are separate, so a PR import cannot replace main's findings.
 The stage reads the branch gate rather than the product's default-branch result.
 Records are named `branch:<BRANCH_NAME>` or `pr:<CHANGE_ID>`.
-Image reports use CycloneDX; OpenGrep and chart configuration reports use SARIF.
+Image reports use CycloneDX; chart configuration reports use SARIF. The gate does not
+upload OpenGrep reports. If SonarQube is disabled, OpenGrep still runs when enabled,
+but its report is not sent to either dashboard.
 Each report source has a stable service name and upload filename so a later import can
 resolve findings from the previous scan without replacing another source's findings.
 

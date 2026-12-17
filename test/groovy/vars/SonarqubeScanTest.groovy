@@ -4,10 +4,19 @@ import com.lesfurets.jenkins.unit.BasePipelineTest
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
+
+import java.nio.file.Files
 
 import static org.junit.jupiter.api.Assertions.*
 
 class SonarqubeScanTest extends BasePipelineTest {
+    private static final String REPORT = '.pipeline/reports/opengrep.sarif'
+    private static final String SARIF_ARG = '-Dsonar.sarifReportPaths='
+    private static final byte[] SARIF = ('{\r\n  "version":"2.1.0","$schema":"sarif",' +
+        '"runs":[{"tool":{"driver":{"name":"opengrep–fixture"}},"results":[]}]\r\n}').getBytes('UTF-8')
+
     @TempDir File root
     private File workspace
     private File bin
@@ -47,6 +56,11 @@ set -eu
   for arg in "$@"; do
     case "$arg" in
       -Dproject.settings=*) test ! -s "${arg#*=}" && test -f "${arg#*=}" || exit 21 ;;
+      -Dsonar.sarifReportPaths=*)
+        report=${arg#*=}
+        test ! -L "$report" && test -f "$report" && test -r "$report" && test -s "$report" || exit 23
+        cp "$report" "$RECEIPT.sarif"
+        ;;
     esac
   done
 } > "$RECEIPT"
@@ -104,7 +118,9 @@ sonar.scanner.javaExePath=./repository-script
 sonar.qualitygate.wait=true
 '''
         jenkinsEnv.BRANCH_NAME = 'feature/DEVSECOPS-250'
-        Map cfg = ['sonar-host-url': 'https://also-untrusted.invalid', 'sonar-credentials-id': 'override']
+        writeReport()
+        Map cfg = ['sonar-host-url': 'https://also-untrusted.invalid', 'sonar-credentials-id': 'override',
+            opengrepSarif: false]
 
         scan(cfg)
 
@@ -119,19 +135,31 @@ sonar.qualitygate.wait=true
         assertFalse(args.any { it.contains('untrusted.invalid') || it.startsWith('-Dsonar.pullrequest.') })
         assertEquals(workspace.canonicalPath, scanDirectory().canonicalPath)
         assertFalse(scanSettings().exists())
+        assertTrue(sarifArgs().isEmpty(), 'disabled import ignores a stale workspace report')
     }
 
     @Test
-    void prScansActualHeadWithTargetRefAndLeavesSyntheticMergeUntouched() {
+    void branchImportsOnlyTheFixedWorkspaceReportFromScratch() {
+        writeReport()
+
+        scan([opengrepSarif: true, 'sonar.sarifReportPaths': 'untrusted.sarif'])
+
+        assertStagedReport()
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    void prScansActualHeadAndImportsOnlyWhenOpengrepProducedAReport(boolean produced) {
         Map commits = new ProcessBuilder('/bin/sh', '-c', 'command -v git').start().waitFor() == 0 ?
             nativePrFixture() : portablePrFixture()
         new File(workspace, 'other-stage-output').text = 'keep me'
+        writeReport()
         jenkinsEnv.putAll(BRANCH_NAME: 'PR-42', CHANGE_ID: '42', CHANGE_BRANCH: 'feature/DEVSECOPS-250',
             CHANGE_TARGET: 'main')
         revision = [head: commits.head, base: commits.base]
         resolvedKey = 'org:pr-project'
 
-        scan()
+        scan(produced ? [opengrepSarif: true] : [:])
 
         assertTrue(receipt.readLines().containsAll([
             "head=${commits.head}".toString(), "base=${commits.base}".toString(), '-Dsonar.projectKey=org:pr-project',
@@ -142,13 +170,39 @@ sonar.qualitygate.wait=true
         assertEquals(commits.merge, git('rev-parse', 'HEAD'))
         assertEquals('keep me', new File(workspace, 'other-stage-output').text)
         assertFalse(scanDirectory().exists())
+        if (produced) {
+            assertStagedReport()
+        } else {
+            assertTrue(sarifArgs().isEmpty(), 'skipped Opengrep ignores a stale workspace report')
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ['missing', 'empty', '.pipeline', '.pipeline/reports', '.pipeline/reports/opengrep.sarif'])
+    void enabledImportRejectsMissingEmptyOrSymlinkedReportBeforeCredentials(String invalid) {
+        File report = new File(workspace, REPORT)
+        if (invalid == 'empty') {
+            report.parentFile.mkdirs()
+            assertTrue(report.createNewFile())
+        } else if (invalid != 'missing') {
+            File link = new File(workspace, invalid)
+            File backing = new File(root, 'outside')
+            File elsewhere = new File(backing, REPORT)
+            elsewhere.parentFile.mkdirs()
+            elsewhere.bytes = SARIF
+            link.parentFile.mkdirs()
+            Files.createSymbolicLink(link.toPath(), new File(backing, invalid).toPath())
+        }
+
+        assertThrows(IllegalStateException) { scan([opengrepSarif: true]) }
+        assertNotResolvedOrScanned()
     }
 
     @Test
     void forkSkipsProjectResolutionAndNeverBindsTheGlobalCredential() {
         jenkinsEnv.putAll(CHANGE_FORK: 'external-owner', CHANGE_ID: '42')
 
-        scan()
+        scan([opengrepSarif: true])
 
         assertNotResolvedOrScanned()
     }
@@ -210,6 +264,24 @@ sonar.qualitygate.wait=true
         assertTrue(resolverCalls.isEmpty())
         assertTrue(tokensBound.isEmpty())
         assertFalse(receipt.exists())
+    }
+
+    private void writeReport() {
+        File report = new File(workspace, REPORT)
+        report.parentFile.mkdirs()
+        report.bytes = SARIF
+    }
+
+    private List<String> sarifArgs() {
+        receipt.readLines().findAll { it.startsWith(SARIF_ARG) }
+    }
+
+    private void assertStagedReport() {
+        File staged = new File(scanSettings().parentFile, 'opengrep.sarif')
+        assertEquals([SARIF_ARG + staged.absolutePath], sarifArgs())
+        assertFalse(staged.canonicalFile.toPath().startsWith(scanDirectory().canonicalFile.toPath()))
+        assertArrayEquals(SARIF, new File(receipt.path + '.sarif').bytes)
+        assertFalse(staged.exists())
     }
 
     private Map nativePrFixture() {

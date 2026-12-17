@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- [DEVSECOPS-250](https://raulstechtips.atlassian.net/browse/DEVSECOPS-250)
+  - Import the validated OpenGrep report in SonarQube instead of sending it to SecObserve. Other scanner reports keep their existing destinations.
+
 - Hotfix: Include images from `project-config.trivy-image-sources` in the existing Trivy image scan, even without a built image or chart, and enable it for the library's `tools.yaml`.
 
 ### Fixed

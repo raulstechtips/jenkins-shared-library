@@ -43,16 +43,25 @@ def call(Map cfg) {
         if (changeId) {
             sh('git check-ref-format ' + ShellQuote.quote(targetRef))
         }
-        String key = sonarqubeProjectKey(cfg)
-        if (!(key ==~ /[A-Za-z0-9_.:-]*[A-Za-z_.:-][A-Za-z0-9_.:-]*/) || key.length() > 400) {
-            error('SonarQube: resolver returned an invalid project key')
-        }
-
+        boolean importSarif = Boolean.TRUE.equals(cfg.opengrepSarif)
         String scratch = sh(returnStdout: true, script: 'mktemp -d /tmp/jenkins-sonar.XXXXXXXX').trim()
+        String sarif = scratch + '/opengrep.sarif'
         String quotedScratch = ShellQuote.quote(scratch)
         try {
             String prepare = 'set -eu\n' +
                 ': > ' + quotedScratch + '/scanner.properties\n'
+            if (importSarif) {
+                // The producer's report is in the original workspace, not the detached PR checkout.
+                prepare += 'report=.pipeline/reports/opengrep.sarif\n' +
+                    'staged=' + ShellQuote.quote(sarif) + '\n' +
+                    'if ! (test ! -L .pipeline && test ! -L .pipeline/reports && test ! -L "$report" &&\n' +
+                    '    test -f "$report" && test -r "$report" && test -s "$report" &&\n' +
+                    '    cp -P "$report" "$staged" && test ! -L "$staged" &&\n' +
+                    '    test -f "$staged" && test -r "$staged" && test -s "$staged"); then\n' +
+                    '  echo "SonarQube: cannot stage a readable, nonempty Opengrep report at $report" >&2\n' +
+                    '  exit 1\n' +
+                    'fi\n'
+            }
             String enter = ''
             if (changeId) {
                 // Use an independent Git directory and the exact SCM revisions. No remote
@@ -67,6 +76,11 @@ def call(Map cfg) {
             }
             sh(prepare)
 
+            String key = sonarqubeProjectKey(cfg)
+            if (!(key ==~ /[A-Za-z0-9_.:-]*[A-Za-z_.:-][A-Za-z0-9_.:-]*/) || key.length() > 400) {
+                error('SonarQube: resolver returned an invalid project key')
+            }
+
             List<String> args = [
                 '-Dsonar.host.url=https://sonar.prod.raulstechtips.dev',
                 '-Dproject.settings=' + scratch + '/scanner.properties',
@@ -76,6 +90,9 @@ def call(Map cfg) {
                 '-Dsonar.exclusions=.pipeline/**,.gradle/**',
                 '-Dsonar.qualitygate.wait=false'
             ] + analysis
+            if (importSarif) {
+                args.add('-Dsonar.sarifReportPaths=' + sarif)
+            }
             String command = 'set +x\nset -eu\n' + enter +
                 'unset SONAR_SCANNER_JSON_PARAMS SONARQUBE_SCANNER_PARAMS\n' +
                 'export SONAR_USER_HOME=' + quotedScratch + '/cache\n' +
