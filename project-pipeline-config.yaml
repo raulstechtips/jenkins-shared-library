@@ -3,6 +3,8 @@ project-config:
   project-description: "Jenkins shared library of CI/CD steps"
   build-command: "./gradlew build -x test"
   test-command: "./gradlew test"
+  trivy-image-sources:
+    - resources/dev/raulstechtips/jenkins/tools.yaml
   pipeline-steps:
     trivy-scan: true
     opengrep-scan: true
