@@ -22,9 +22,8 @@ export GIT_CONFIG_VALUE_0=https://github.com/raulstechtips/
 '''
 
     /**
-     * Prepares WORKDIR as a treeless clone with the upstream v* tags and the fork release branches.
-     * Reads REPO_URL (the fork) and UPSTREAM_URL from the environment. Upstream is fetched without
-     * credentials. Trees and blobs are fetched on demand, so only commits are downloaded here.
+     * Fetches full history for the base tag, planned tags and the fork's base branch. The push
+     * must not depend on either remote supplying missing objects on demand.
      */
     static final String FETCH_SCRIPT = '''set -eu
 rm -rf "$WORKDIR"
@@ -32,8 +31,13 @@ git init -q "$WORKDIR"
 cd "$WORKDIR"
 git remote add origin "$REPO_URL"
 git remote add upstream "$UPSTREAM_URL"
-git fetch -q --filter=tree:0 --no-tags upstream '+refs/tags/v*:refs/tags/v*'
-git fetch -q --filter=tree:0 --no-tags origin '+refs/heads/release/*:refs/remotes/origin/release/*'
+set -- "refs/tags/$BASE:refs/tags/$BASE"
+# plan() supplies only space-separated vX.Y.Z tags.
+for tag in $TAGS; do
+  set -- "$@" "refs/tags/$tag:refs/tags/$tag"
+done
+git fetch -q --no-tags upstream "$@"
+git fetch -q --no-tags origin "refs/heads/release/$BASE:refs/remotes/origin/release/$BASE"
 '''
 
     /**

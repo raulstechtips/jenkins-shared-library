@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- [DEVSECOPS-220](https://raulstechtips.atlassian.net/browse/DEVSECOPS-220)
+  - Prevent missing Git objects during Infisical release pushes. Check remote refs first, then fetch full history only for the base release and selected tags.
+
 ## [1.2.0] - 2026-12-17
 
 Added SonarQube analysis

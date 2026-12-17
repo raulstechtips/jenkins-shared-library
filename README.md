@@ -45,7 +45,10 @@ Infisical platform tag. Its `MODE` build parameter is `next` (only the next
 branch) or `all` (every missing branch, oldest first). The consumer sets the
 default with `infisicalReleaseSyncPipeline(mode: 'next' | 'all')`; a timer run
 uses that default. The optional `schedule` argument is a cron spec, for example
-`'TZ=UTC\n0 6 * * *'`; empty or absent means no timer. For each tag
+`'TZ=UTC\n0 6 * * *'`; empty or absent means no timer. The job lists upstream
+tags and fork branches with `git ls-remote`. If no release is due, it stops
+without downloading history. Otherwise, it fetches the full history of the
+latest fork release branch, its upstream tag and the selected new tags. For each new tag
 it cuts the branch from the tag, cherry-picks the commits of the previous release
 branch after that branch's tag (`git cherry-pick --empty=drop vPREV..release/vPREV`),
 and pushes. The cherry-picked commits keep their author, and the committer is
@@ -53,7 +56,7 @@ and pushes. The cherry-picked commits keep their author, and the committer is
 merge commit after its tag or a cherry-pick does not apply, and it never changes
 a branch that exists. It does not wait for the branch builds. Only
 `github.com/raulstechtips/` URLs get the `github-app` token; upstream is fetched
-without credentials into a treeless clone.
+without credentials.
 
 Its unit tests run with `./gradlew test`.
 

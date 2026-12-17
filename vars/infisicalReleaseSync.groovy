@@ -4,9 +4,8 @@ import dev.raulstechtips.jenkins.helpers.JenkinsBot
 /**
  * Creates the missing release/vX.Y.Z branches in raulstechtips/secrets-manager.
  *
- * It fetches the upstream Infisical v* tags and the fork release branches into a treeless clone,
- * and plans the work with InfisicalReleases.plan: the upstream vX.Y.Z tags newer than the newest
- * release branch, oldest first (mode next takes only the first). For each tag it runs
+ * It lists remote refs and plans the work before downloading history. When there are newer tags,
+ * it fetches the previous branch, its upstream tag and the selected tags. For each tag it runs
  * InfisicalReleases.BRANCH_SCRIPT, which cuts the branch from the tag, cherry-picks the commits of
  * the previous release branch after its tag, and pushes. The next tag starts from the branch just
  * created. Each push starts the build of that branch; this step does not wait for builds.
@@ -30,10 +29,11 @@ List<String> call(String mode) {
                 'UPSTREAM_URL=https://github.com/Infisical/infisical.git',
                 'COMMITTER_NAME=' + JenkinsBot.INFISICAL_RELEASE_NAME,
                 'COMMITTER_EMAIL=' + JenkinsBot.INFISICAL_RELEASE_EMAIL]) {
-                sh(InfisicalReleases.FORK_AUTH + InfisicalReleases.FETCH_SCRIPT)
-                List<String> tags = sh(script: 'git -C "$WORKDIR" tag -l "v*"', returnStdout: true).readLines().collect { it.trim() }
-                List<String> branches = sh(script: 'git -C "$WORKDIR" for-each-ref ' +
-                    '--format="%(refname:lstrip=3)" refs/remotes/origin/release/', returnStdout: true).readLines().collect { it.trim() }
+                List<String> tags = sh(script: 'git ls-remote --refs "$UPSTREAM_URL" "refs/tags/v*"',
+                    returnStdout: true).readLines().collect { it.split('\t')[1] - 'refs/tags/' }
+                List<String> branches = sh(script: InfisicalReleases.FORK_AUTH +
+                    'git ls-remote --refs "$REPO_URL" "refs/heads/release/*"',
+                    returnStdout: true).readLines().collect { it.split('\t')[1] - 'refs/heads/' }
                 Map plan
                 try {
                     plan = InfisicalReleases.plan(tags, branches, mode)
@@ -42,6 +42,10 @@ List<String> call(String mode) {
                 }
                 if (plan.tags.isEmpty()) {
                     echo("No upstream release newer than ${plan.base}.")
+                    return
+                }
+                withEnv(['BASE=' + plan.base, 'TAGS=' + plan.tags.join(' ')]) {
+                    sh(InfisicalReleases.FORK_AUTH + InfisicalReleases.FETCH_SCRIPT)
                 }
                 String previous = plan.base
                 plan.tags.each { String tag ->
