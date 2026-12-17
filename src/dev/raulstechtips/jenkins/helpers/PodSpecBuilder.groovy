@@ -15,8 +15,7 @@ class PodSpecBuilder implements Serializable {
      * when helm-test is true, trivy when trivy-scan or trivy-secret-scan is true, sonarqube when
      * enabled, and jdk, python or node for the pipeline
      * of that type. Each container runs sleep infinity as user 1000 with the same HOME and cache
-     * paths, and trivy also gets the Trivy database mirrors. Memory is limited to 3Gi for node, to
-     * 2Gi for trivy, sonarqube, jdk and python, and to 1Gi for the others. The service account token is not mounted.
+     * paths, and trivy also gets the Trivy database mirrors. The service account token is not mounted.
      *
      * @param cfg the loaded config. Reads chartPresent, type and pipeline-steps.
      * @param tools the parsed tools.yaml, which maps each container name to a map with its image
@@ -41,6 +40,7 @@ class PodSpecBuilder implements Serializable {
         if (buildContainers[cfg.type]) {
             names.add(buildContainers[cfg.type])
         }
+        Map memoryLimits = [sonarqube: '4Gi', node: '3Gi', trivy: '2Gi', jdk: '2Gi', python: '2Gi']
         List containers = names.collect { String name ->
             Map environment = [
                 HOME: '/home/jenkins/agent',
@@ -64,7 +64,7 @@ class PodSpecBuilder implements Serializable {
                 env: environment.collect { key, value -> [name: key, value: value] },
                 resources: [
                     requests: [cpu: '10m', memory: '128Mi'],
-                    limits: [memory: name == 'node' ? '3Gi' : name in ['trivy', 'sonarqube', 'jdk', 'python'] ? '2Gi' : '1Gi']
+                    limits: [memory: memoryLimits.get(name, '1Gi')]
                 ]
             ]
         }
