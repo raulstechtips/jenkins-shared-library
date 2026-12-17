@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- [DEVSECOPS-220](https://raulstechtips.atlassian.net/browse/DEVSECOPS-220)
+  - Replace Infisical release sync mode `all` with `auto`. Each scheduled run creates at most one release branch. Manual `next` runs remain available between scheduled runs.
+
 ### Fixed
 
 - [DEVSECOPS-220](https://raulstechtips.atlassian.net/browse/DEVSECOPS-220)

@@ -40,9 +40,11 @@ class InfisicalReleasesTest {
     }
 
     @Test
-    void allReturnsEveryNewerPlatformTagInVersionOrder() {
-        assertEquals([base: 'v0.162.21', tags: ['v0.162.22', 'v0.162.23', 'v0.162.24', 'v0.163.0', 'v0.164.0']],
-            InfisicalReleases.plan(UPSTREAM, ['release/v0.162.21'], 'all'))
+    void autoAdvancesOneReleasePerRunEvenWithABacklog() {
+        assertEquals([base: 'v0.162.21', tags: ['v0.162.22']],
+            InfisicalReleases.plan(UPSTREAM, ['release/v0.162.21'], 'auto'))
+        assertEquals([base: 'v0.162.22', tags: ['v0.162.23']],
+            InfisicalReleases.plan(UPSTREAM, ['release/v0.162.21', 'release/v0.162.22'], 'auto'))
     }
 
     @Test
@@ -53,13 +55,14 @@ class InfisicalReleasesTest {
 
     @Test
     void nothingNewGivesNoTags() {
-        assertEquals([base: 'v0.164.0', tags: []], InfisicalReleases.plan(UPSTREAM, ['release/v0.164.0'], 'all'))
+        assertEquals([base: 'v0.164.0', tags: []], InfisicalReleases.plan(UPSTREAM, ['release/v0.164.0'], 'auto'))
     }
 
     @Test
     void noReleaseBranchOrUnknownModeFails() {
-        def none = assertThrows(IllegalArgumentException) { InfisicalReleases.plan(UPSTREAM, ['main', 'dev'], 'all') }
+        def none = assertThrows(IllegalArgumentException) { InfisicalReleases.plan(UPSTREAM, ['main', 'dev'], 'auto') }
         assertTrue(none.message.contains('Create the first one by hand'))
+        assertThrows(IllegalArgumentException) { InfisicalReleases.plan(UPSTREAM, ['release/v0.162.21'], 'all') }
         assertThrows(IllegalArgumentException) { InfisicalReleases.plan(UPSTREAM, ['release/v0.162.21'], 'latest') }
     }
 }

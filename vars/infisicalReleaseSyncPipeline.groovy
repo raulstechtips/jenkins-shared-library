@@ -1,24 +1,24 @@
 import dev.raulstechtips.jenkins.helpers.PodSpecBuilder
 
 /**
- * Runs the job that creates the missing Infisical release branches.
+ * Runs the job that creates the next Infisical release branch.
  *
- * MODE next creates only the next release/vX.Y.Z branch after the newest one, for the backfill.
- * MODE all creates every missing branch, oldest first. The MODE default comes from args.mode, so a
- * timer run uses it and a person can still choose the other value. The job runs
- * infisicalReleaseSync on the generic agent with the tools container, and does not wait for the
- * branch builds.
+ * The Jenkinsfile sets the timer and the MODE default. Choosing next for a manual run of an
+ * auto job leaves the timer in place. Neither mode waits for the branch build.
  *
- * @param args a map with mode ('next' or 'all', default 'next') and schedule (a cron spec such as
- *     'TZ=UTC\n0 6 * * *'; empty or absent means no timer)
- * @throws error (fails the build) when args.mode is not 'next' or 'all'
+ * @param args a map with mode ('next' for manual runs, 'auto' for scheduled runs) and
+ *     schedule (a cron spec such as 'TZ=UTC\n0 6 * * *', required for auto)
+ * @throws error (fails the build) for an unknown mode or auto without a schedule
  */
 def call(Map args = [:]) {
     String mode = args.mode ?: 'next'
-    if (!(mode in ['next', 'all'])) {
-        error("infisicalReleaseSyncPipeline mode must be 'next' or 'all'.")
+    if (!(mode in ['next', 'auto'])) {
+        error("infisicalReleaseSyncPipeline mode must be 'next' or 'auto'.")
     }
-    String schedule = args.schedule ?: ''
+    String schedule = mode == 'auto' ? args.schedule?.trim() : ''
+    if (mode == 'auto' && !schedule) {
+        error("infisicalReleaseSyncPipeline mode 'auto' requires a schedule.")
+    }
     Map tools = readYaml(text: libraryResource('dev/raulstechtips/jenkins/tools.yaml'))
     String podYaml = new PodSpecBuilder().build([type: 'cluster', chartPresent: false, 'pipeline-steps': [:]], tools)
 
@@ -34,8 +34,8 @@ def call(Map args = [:]) {
             cron(schedule)
         }
         parameters {
-            choice(name: 'MODE', choices: [mode] + (['next', 'all'] - mode),
-                description: 'next: create only the next release branch. all: create every missing release branch.')
+            choice(name: 'MODE', choices: [mode] + (['next', 'auto'] - mode),
+                description: 'Both modes create only the next release. The Jenkinsfile controls the auto schedule.')
         }
         stages {
             stage('Create release branches') {

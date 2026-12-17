@@ -55,17 +55,40 @@ class InfisicalReleaseSyncPipelineTest extends DeclarativePipelineTest {
     }
 
     @Test
-    void consumerSetsTheModeDefaultAndTheSchedule() {
-        loadScript('vars/infisicalReleaseSyncPipeline.groovy').call(mode: 'all', schedule: 'TZ=UTC\n0 6 * * *')
-        assertEquals('all', binding.getVariable('params').MODE)
-        assertEquals(['all'], modes)
+    void autoUsesTheConfiguredSchedule() {
+        loadScript('vars/infisicalReleaseSyncPipeline.groovy').call(mode: 'auto', schedule: 'TZ=UTC\n0 6 * * *')
+        assertEquals('auto', binding.getVariable('params').MODE)
+        assertEquals(['auto'], modes)
         assertEquals(['TZ=UTC\n0 6 * * *'], crons)
+    }
+
+    @Test
+    void manualNextRunKeepsTheAutoSchedule() {
+        binding.setVariable('params', [MODE: 'next'])
+        loadScript('vars/infisicalReleaseSyncPipeline.groovy').call(mode: 'auto', schedule: 'TZ=UTC\n0 6 * * *')
+        assertEquals(['next'], modes)
+        assertEquals(['TZ=UTC\n0 6 * * *'], crons)
+    }
+
+    @Test
+    void nextConfigurationDisablesTheTimer() {
+        loadScript('vars/infisicalReleaseSyncPipeline.groovy').call(mode: 'next', schedule: '0 6 * * *')
+        assertEquals([''], crons)
+        assertEquals(['next'], modes)
+    }
+
+    @Test
+    void autoRequiresASchedule() {
+        assertThrows(IllegalArgumentException) {
+            loadScript('vars/infisicalReleaseSyncPipeline.groovy').call(mode: 'auto')
+        }
+        assertNull(declaration)
     }
 
     @Test
     void unknownModeFailsBeforeThePipeline() {
         assertThrows(IllegalArgumentException) {
-            loadScript('vars/infisicalReleaseSyncPipeline.groovy').call(mode: 'latest')
+            loadScript('vars/infisicalReleaseSyncPipeline.groovy').call(mode: 'all')
         }
         assertNull(declaration)
     }
