@@ -24,7 +24,7 @@ def call() {
     def cfg = loadProjectConfig(type: 'cluster')
     cfg.podYaml = agentPodYaml(cfg)
     cfg.securityReports = []
-    // There is no chart, so the image scan has no third-party images to find.
+    // There is no rendered chart. The scanner still reads configured YAML sources.
     cfg.upstreamImages = []
 
     pipeline {
@@ -116,14 +116,18 @@ def call() {
                     }
                     stage('Trivy image scan') {
                         when {
-                            expression { cfg['pipeline-steps']['trivy-scan'] && cfg.digest }
+                            expression { PipelineSteps.shouldRun(cfg, 'trivy-image-scan') }
                         }
                         steps {
                             script {
-                                Map registries = readYaml(text: libraryResource('dev/raulstechtips/jenkins/registries.yaml'))
-                                Map target = new RegistryCatalog(registries).target(cfg['publish-targets'][0])
-                                trivyImageScan(cfg, target['image-prefix'] + '/' + cfg['docker-image'].name +
-                                    ':' + cfg.version + '@' + cfg.digest)
+                                String builtImageRef = null
+                                if (cfg.digest) {
+                                    Map registries = readYaml(text: libraryResource('dev/raulstechtips/jenkins/registries.yaml'))
+                                    Map target = new RegistryCatalog(registries).target(cfg['publish-targets'][0])
+                                    builtImageRef = target['image-prefix'] + '/' + cfg['docker-image'].name +
+                                        ':' + cfg.version + '@' + cfg.digest
+                                }
+                                trivyImageScan(cfg, builtImageRef)
                             }
                         }
                     }

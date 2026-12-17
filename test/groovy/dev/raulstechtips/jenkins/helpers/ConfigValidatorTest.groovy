@@ -18,7 +18,7 @@ class ConfigValidatorTest {
         Map cfg = ConfigValidator.validate(raw, type)
         Set expected = ['project-name', 'project-description', 'project-namespace',
             'publish-targets', 'test-command', 'helm-overrides', 'argo-deploy-targets', 'argo-release-targets', 'argo-all-chart-sources', 'secobserve-url',
-            'secobserve-credentials-id', 'security-gate-fail', 'vex-repos',
+            'secobserve-credentials-id', 'security-gate-fail', 'vex-repos', 'trivy-image-sources',
             'helm-image-tag-path', 'docker-image', 'pipeline-steps'] as Set
         if (type in ['java', 'python', 'node']) {
             expected.add('build-command')
@@ -26,6 +26,7 @@ class ConfigValidatorTest {
         assertEquals(expected, cfg.keySet())
         assertEquals(['name', 'dockerfile', 'context', 'build-args'] as Set, cfg['docker-image'].keySet())
         assertEquals([], cfg['vex-repos'])
+        assertEquals([], cfg['trivy-image-sources'])
         assertEquals([], cfg['docker-image']['build-args'])
         Set flags = ['helm-test', 'trivy-scan', 'opengrep-scan', 'unit-test',
             'build-docker-image', 'helm-package-upload', 'helm-install',
@@ -152,6 +153,38 @@ class ConfigValidatorTest {
                     'helm-overrides': [path]]], 'cluster')
             }
         }
+    }
+    @Test void acceptsLiteralTrivyImageSourcesInOrder() {
+        List<String> paths = ['compose.yaml', '.ci/image_sources/app-1.2.yml']
+        Map cfg = ConfigValidator.validate(['project-config': ['project-name': 'demo',
+            'trivy-image-sources': paths]], 'cluster')
+        assertEquals(paths, cfg['trivy-image-sources'])
+    }
+    @Test void rejectsUnsafeOrNonYamlTrivyImageSourcesByIndex() {
+        List<String> paths = ['', '/compose.yaml', 'C:/compose.yaml', 'ci\\compose.yaml',
+            '../compose.yml', 'ci/../compose.yaml', './compose.yaml', 'ci//compose.yaml',
+            '-compose.yaml', 'ci/*.yml', 'ci/[ab].yaml', 'ci/has space.yaml', 'ci/a\nb.yaml',
+            'ci/a;b.yaml', 'ci/${FILE}.yaml', 'compose.json', 'compose.YAML', 'compose.yaml.bak']
+        def ex = assertThrows(IllegalArgumentException) {
+            ConfigValidator.validate(['project-config': ['project-name': 'demo',
+                'trivy-image-sources': ['compose.yaml'] + paths]], 'cluster')
+        }
+        assertEquals((1..paths.size()).collect { "'project-config.trivy-image-sources[${it}]'".toString() },
+            ex.message.readLines().collect { it.split(' ', 2)[0] })
+    }
+    @Test void trivyImageSourcesMustBeAListOfStrings() {
+        def scalar = assertThrows(IllegalArgumentException) {
+            ConfigValidator.validate(['project-config': ['project-name': 'demo',
+                'trivy-image-sources': 'compose.yaml']], 'cluster')
+        }
+        assertTrue(scalar.message.contains("'project-config.trivy-image-sources': expected list, found string"))
+        def items = assertThrows(IllegalArgumentException) {
+            ConfigValidator.validate(['project-config': ['project-name': 'demo',
+                'trivy-image-sources': ['compose.yaml', 7, null, [path: 'other.yml']]]], 'cluster')
+        }
+        assertEquals(['number', 'null', 'map'].withIndex().collect { String type, int index ->
+            "Invalid type for 'project-config.trivy-image-sources[${index + 1}]': expected string, found ${type}.".toString()
+        }, items.message.readLines())
     }
     @Test void buildArgsAcceptNameValueEntries() {
         Map cfg = ConfigValidator.validate(['project-config': ['project-name': 'example',

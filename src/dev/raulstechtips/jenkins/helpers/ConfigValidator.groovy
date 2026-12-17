@@ -21,7 +21,8 @@ class ConfigValidator implements Serializable {
      * and argo-release-targets entry has the project-name format and that each list has no duplicates;
      * that each vex-repos entry is an https URL with no spaces and that the list has no duplicates; the docker-image.name format
      * when build-docker-image is true; that docker-image.dockerfile and docker-image.context are
-     * paths relative to the repo root and each helm-overrides entry is relative to charts/;
+     * paths relative to the repo root, each helm-overrides entry is relative to charts/, and each
+     * trivy-image-sources entry is a literal YAML file path relative to the repo root;
  * that each docker-image.build-args entry is NAME=VALUE with a valid argument name;
      * and that helm-image-tag-path starts
      * with '.' and needs build-docker-image. When docker-image.name is not given, it defaults to
@@ -117,6 +118,12 @@ class ConfigValidator implements Serializable {
             cfg['helm-overrides']?.eachWithIndex { String path, int index ->
                 if (path != null && !relativePath(path)) {
                     errors.add("'project-config.helm-overrides[${index}]' must be a non-empty path relative to charts/.")
+                }
+            }
+            cfg['trivy-image-sources']?.eachWithIndex { String path, int index ->
+                if (path != null && (!relativePath(path) ||
+                    !(path ==~ /(?!-)(?:(?!\.\/)[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.ya?ml/))) {
+                    errors.add("'project-config.trivy-image-sources[${index}]' must be a literal .yaml or .yml path relative to the repo root.")
                 }
             }
             String tagPath = cfg['helm-image-tag-path']

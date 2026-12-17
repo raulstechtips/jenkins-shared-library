@@ -30,6 +30,7 @@ def call() {
     def cfg = loadProjectConfig(type: 'cluster')
     cfg.podYaml = agentPodYaml(cfg)
     cfg.securityReports = []
+    cfg.upstreamImages = []
     Map release = releaseRequest()
     cfg.releaseVersion = release.version
     cfg.releaseNotes = release.notes

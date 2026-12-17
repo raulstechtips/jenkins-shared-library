@@ -1,10 +1,33 @@
 package vars
 
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 
 import static org.junit.jupiter.api.Assertions.*
 
 class LanguageConfigurablePipelineTest extends LanguagePipelineTestSupport {
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    void chartlessProjectWithImageSourcesHonorsTrivyFlag(boolean trivyEnabled) {
+        configText = 'project-config:\n  project-name: demo\n  trivy-image-sources: [tools.yaml]\n' +
+            "  pipeline-steps:\n    trivy-secret-scan: false\n    trivy-scan: ${trivyEnabled}\n"
+        loadScript('vars/languageConfigurablePipeline.groovy')
+            .call(type: 'java', container: 'jdk', imageContextExcludes: '.git/**')
+
+        assertFalse(observedConfig.chartPresent)
+        assertNull(callNamed('buildDockerImage'))
+        if (trivyEnabled) {
+            assertEquals('Trivy image scan', callNamed('trivyImageScan')?.stage)
+            assertNull(callNamed('trivyImageScan').argument)
+            assertEquals(1, callNamed('secobserveGate')?.reportCount)
+        } else {
+            assertNull(callNamed('trivyImageScan'))
+            assertNull(callNamed('secobserveGate'))
+        }
+        assertJobStatusSuccess()
+    }
 
     @Test
     void usesTheTypeContainerAndExcludesItIsGiven() {

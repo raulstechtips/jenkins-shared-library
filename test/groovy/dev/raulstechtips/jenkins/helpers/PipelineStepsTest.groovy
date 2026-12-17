@@ -218,6 +218,21 @@ class PipelineStepsTest {
     }
 
     @Test
+    void planIncludesConfiguredImageSourcesOnlyWhenScanIsEnabledAndBuildIsNotSkipped() {
+        List<String> steps = ['trivy-image-scan']
+        Map cfg = ['pipeline-steps': ['trivy-scan': true], 'trivy-image-sources': []]
+        assertEquals([], PipelineSteps.plan(cfg, steps))
+
+        cfg['trivy-image-sources'] = ['tools.yaml']
+        assertEquals(steps, PipelineSteps.plan(cfg, steps))
+        cfg['pipeline-steps']['trivy-scan'] = false
+        assertEquals([], PipelineSteps.plan(cfg, steps))
+        cfg['pipeline-steps']['trivy-scan'] = true
+        cfg.skipAll = true
+        assertEquals([], PipelineSteps.plan(cfg, steps))
+    }
+
+    @Test
     void rulesAreImmutableAtEveryLevelAndContainOnlyAllowedDataFields() {
         assertTrue(new PipelineSteps() instanceof Serializable)
         assertThrows(UnsupportedOperationException) { PipelineSteps.RULES.put('other', [:]) }
