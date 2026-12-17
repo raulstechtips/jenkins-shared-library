@@ -49,9 +49,11 @@ class InfisicalReleaseScriptsIntegrationTest {
         git(forkWork, 'checkout -q -b release/v1.0.0 v1.0.0')
         commit(forkWork, ['app.txt': 'line1 patched\n'], 'license unlock')
         commit(forkWork, ['config.txt': 'a\nb\n'], 'Jenkins build')
-        git(forkWork, 'push -q ' + new File(root, 'fork.git').path + ' release/v1.0.0')
+        git(forkWork, 'push -q ' + new File(root, 'fork.git').path +
+            ' release/v1.0.0 HEAD:refs/heads/release/v0.9.9')
 
         environment = [WORKDIR: new File(root, 'job').path,
+            BASE: 'v1.0.0', TAGS: 'v1.0.1 v1.0.2 v1.0.3',
             REPO_URL: 'file://' + new File(root, 'fork.git').path,
             UPSTREAM_URL: 'file://' + new File(root, 'upstream.git').path,
             COMMITTER_NAME: JenkinsBot.INFISICAL_RELEASE_NAME,
@@ -65,14 +67,26 @@ class InfisicalReleaseScriptsIntegrationTest {
     }
 
     @Test
+    void nextFetchesOnlyTheBaseBranchAndRequiredTags() {
+        Map result = script(InfisicalReleases.FETCH_SCRIPT, [TAGS: 'v1.0.1'])
+        assertEquals(0, result.exit, result.output)
+        File job = new File(environment.WORKDIR)
+        assertEquals(['refs/remotes/origin/release/v1.0.0', 'refs/tags/v1.0.0', 'refs/tags/v1.0.1'],
+            git(job, "for-each-ref --format='%(refname)'").readLines())
+        assertFalse(git(job, 'rev-list --objects --all --missing=print').readLines().any { it.startsWith('?') })
+    }
+
+    @Test
     void createsBranchWithOnlyOurCommitsKeepingAuthors() {
+        // Once the fetch completes, checkout and push must work without contacting upstream again.
+        assertTrue(new File(root, 'upstream.git').renameTo(new File(root, 'offline.git')))
         Map result = branch('v1.0.0', 'v1.0.1')
         assertEquals(0, result.exit, result.output)
         File fork = new File(root, 'fork.git')
         List<String> log = git(fork, "log --format='%s|%an|%cn' release/v1.0.1~2..release/v1.0.1").readLines()
         assertEquals(['Jenkins build|Raul|infisical-release-jenkins[bot]',
             'license unlock|Raul|infisical-release-jenkins[bot]'], log)
-        assertEquals(git(new File(root, 'upstream.git'), 'rev-parse v1.0.1^{commit}').trim(),
+        assertEquals(git(upstreamWork, 'rev-parse v1.0.1^{commit}').trim(),
             git(fork, 'rev-parse release/v1.0.1~2').trim())
     }
 

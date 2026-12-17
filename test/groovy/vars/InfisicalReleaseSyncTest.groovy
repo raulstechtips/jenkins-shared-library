@@ -22,8 +22,9 @@ class InfisicalReleaseSyncTest extends BasePipelineTest {
         commands = []
         environment = [:]
         credentials = false
-        tags = 'v0.162.20\nv0.162.21\nv0.162.22\nv0.162.23\nv0.163.0-nightly-1\n'
-        branches = 'release/v0.162.21\n'
+        tags = ['v0.162.20', 'v0.162.21', 'v0.162.22', 'v0.162.23', 'v0.163.0-nightly-1']
+            .collect { "abc123\trefs/tags/${it}\n" }.join('')
+        branches = 'def456\trefs/heads/release/v0.162.21\n'
         helper.registerAllowedMethod('container', [String, Closure]) { String name, Closure body ->
             activeContainer = name
             try { body.call() } finally { activeContainer = null }
@@ -50,7 +51,13 @@ class InfisicalReleaseSyncTest extends BasePipelineTest {
         }
         helper.registerAllowedMethod('sh', [Map]) { Map args ->
             assertTrue(args.returnStdout)
-            args.script.contains('tag -l') ? tags : branches
+            if (args.script.contains('$UPSTREAM_URL')) {
+                assertFalse(args.script.contains('GH_TOKEN'))
+                return tags
+            }
+            assertTrue(args.script.startsWith(InfisicalReleases.FORK_AUTH))
+            assertTrue(args.script.contains('$REPO_URL'))
+            branches
         }
         helper.registerAllowedMethod('error', [String]) { String message -> throw new IllegalStateException(message) }
     }
@@ -68,6 +75,8 @@ class InfisicalReleaseSyncTest extends BasePipelineTest {
             ['v0.162.22', 'v0.162.23', 'refs/remotes/origin/release/v0.162.22']],
             branchRuns.collect { [it.environment.PREV, it.environment.TAG, it.environment.SOURCE] })
         Map env = commands[0].environment
+        assertEquals('v0.162.21', env.BASE)
+        assertEquals('v0.162.22 v0.162.23', env.TAGS)
         assertEquals('https://github.com/raulstechtips/secrets-manager.git', env.REPO_URL)
         assertEquals('https://github.com/Infisical/infisical.git', env.UPSTREAM_URL)
         assertEquals('infisical-release-jenkins[bot]', env.COMMITTER_NAME)
@@ -78,13 +87,14 @@ class InfisicalReleaseSyncTest extends BasePipelineTest {
     void nextCreatesOnlyOneBranch() {
         assertEquals(['v0.162.22'], loadScript('vars/infisicalReleaseSync.groovy').call('next'))
         assertEquals(2, commands.size())
+        assertEquals('v0.162.22', commands[0].environment.TAGS)
     }
 
     @Test
-    void nothingNewCreatesNothing() {
-        branches = 'release/v0.162.23\n'
+    void nothingNewSkipsFetchingHistory() {
+        branches = 'def456\trefs/heads/release/v0.162.23\n'
         assertEquals([], loadScript('vars/infisicalReleaseSync.groovy').call('all'))
-        assertEquals(1, commands.size())
+        assertTrue(commands.isEmpty())
     }
 
     @Test
@@ -92,7 +102,7 @@ class InfisicalReleaseSyncTest extends BasePipelineTest {
         branches = ''
         def failure = assertThrows(IllegalStateException) { loadScript('vars/infisicalReleaseSync.groovy').call('all') }
         assertTrue(failure.message.contains('Create the first one by hand'))
-        assertEquals(1, commands.size())
+        assertTrue(commands.isEmpty())
     }
 
     @Test
