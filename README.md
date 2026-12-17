@@ -39,17 +39,20 @@ The implementation follows the same step and helper pattern:
 `InfisicalAuthCommands`. It does not read project pipeline configuration or
 change Git. See the `platform-operations` README for setup and use.
 
-The manual operational `infisicalReleaseSyncPipeline()` creates the missing
-`release/vX.Y.Z` branches in `raulstechtips/secrets-manager`, one for each upstream
-Infisical platform tag. Its `MODE` build parameter is `next` (only the next
-branch) or `all` (every missing branch, oldest first). The consumer sets the
-default with `infisicalReleaseSyncPipeline(mode: 'next' | 'all')`; a timer run
-uses that default. The optional `schedule` argument is a cron spec, for example
-`'TZ=UTC\n0 6 * * *'`; empty or absent means no timer. The job lists upstream
-tags and fork branches with `git ls-remote`. If no release is due, it stops
-without downloading history. Otherwise, it fetches the full history of the
-latest fork release branch, its upstream tag and the selected new tags. For each new tag
-it cuts the branch from the tag, cherry-picks the commits of the previous release
+`infisicalReleaseSyncPipeline()` creates at most one `release/vX.Y.Z` branch in
+`raulstechtips/secrets-manager` per run. Set the mode in the Jenkinsfile:
+
+- `mode: 'next'` (default) runs manually, with no timer.
+- `mode: 'auto'` runs on the supplied cron schedule, for example
+  `infisicalReleaseSyncPipeline(mode: 'auto', schedule: 'TZ=UTC\n0 6 * * *')`.
+  To catch up between scheduled runs, select `MODE=next` in **Build with Parameters**.
+  A manual run leaves the timer in place.
+
+Both modes select the first upstream platform tag newer than the latest fork
+release branch. The job lists refs with `git ls-remote` and stops without
+downloading history if the fork is current. Otherwise, it fetches the full
+history of the latest fork release branch, its upstream tag and the next tag.
+It cuts the branch from the next tag, cherry-picks the commits of the previous release
 branch after that branch's tag (`git cherry-pick --empty=drop vPREV..release/vPREV`),
 and pushes. The cherry-picked commits keep their author, and the committer is
 `infisical-release-jenkins[bot]`. The job stops when the previous branch has a

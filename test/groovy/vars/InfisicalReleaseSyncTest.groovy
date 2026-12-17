@@ -63,20 +63,20 @@ class InfisicalReleaseSyncTest extends BasePipelineTest {
     }
 
     @Test
-    void allCreatesEachNewerTagFromThePreviousBranch() {
-        assertEquals(['v0.162.22', 'v0.162.23'], loadScript('vars/infisicalReleaseSync.groovy').call('all'))
-        assertEquals(3, commands.size())
+    void autoFetchesAndCreatesOnlyTheNextBranch() {
+        assertEquals(['v0.162.22'], loadScript('vars/infisicalReleaseSync.groovy').call('auto'))
+        assertEquals(2, commands.size())
         assertTrue(commands.every { it.container == 'tools' && it.credentials })
         assertTrue(commands[0].text.endsWith(InfisicalReleases.FETCH_SCRIPT))
         assertTrue(commands.every { it.text.startsWith(InfisicalReleases.FORK_AUTH) })
-        List branchRuns = commands.drop(1)
-        assertTrue(branchRuns.every { it.text.endsWith(InfisicalReleases.BRANCH_SCRIPT) })
-        assertEquals([['v0.162.21', 'v0.162.22', 'refs/remotes/origin/release/v0.162.21'],
-            ['v0.162.22', 'v0.162.23', 'refs/remotes/origin/release/v0.162.22']],
-            branchRuns.collect { [it.environment.PREV, it.environment.TAG, it.environment.SOURCE] })
+        assertTrue(commands[1].text.endsWith(InfisicalReleases.BRANCH_SCRIPT))
+        Map branch = commands[1].environment
+        assertEquals('v0.162.21', branch.PREV)
+        assertEquals('v0.162.22', branch.TAG)
+        assertEquals('refs/remotes/origin/release/v0.162.21', branch.SOURCE)
         Map env = commands[0].environment
         assertEquals('v0.162.21', env.BASE)
-        assertEquals('v0.162.22 v0.162.23', env.TAGS)
+        assertEquals('v0.162.22', env.TAGS)
         assertEquals('https://github.com/raulstechtips/secrets-manager.git', env.REPO_URL)
         assertEquals('https://github.com/Infisical/infisical.git', env.UPSTREAM_URL)
         assertEquals('infisical-release-jenkins[bot]', env.COMMITTER_NAME)
@@ -93,14 +93,14 @@ class InfisicalReleaseSyncTest extends BasePipelineTest {
     @Test
     void nothingNewSkipsFetchingHistory() {
         branches = 'def456\trefs/heads/release/v0.162.23\n'
-        assertEquals([], loadScript('vars/infisicalReleaseSync.groovy').call('all'))
+        assertEquals([], loadScript('vars/infisicalReleaseSync.groovy').call('auto'))
         assertTrue(commands.isEmpty())
     }
 
     @Test
     void missingFirstBranchFails() {
         branches = ''
-        def failure = assertThrows(IllegalStateException) { loadScript('vars/infisicalReleaseSync.groovy').call('all') }
+        def failure = assertThrows(IllegalStateException) { loadScript('vars/infisicalReleaseSync.groovy').call('auto') }
         assertTrue(failure.message.contains('Create the first one by hand'))
         assertTrue(commands.isEmpty())
     }

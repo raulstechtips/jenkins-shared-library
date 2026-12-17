@@ -2,22 +2,19 @@ import dev.raulstechtips.jenkins.helpers.InfisicalReleases
 import dev.raulstechtips.jenkins.helpers.JenkinsBot
 
 /**
- * Creates the missing release/vX.Y.Z branches in raulstechtips/secrets-manager.
+ * Creates the next release/vX.Y.Z branch in raulstechtips/secrets-manager.
  *
  * It lists remote refs and plans the work before downloading history. When there are newer tags,
- * it fetches the previous branch, its upstream tag and the selected tags. For each tag it runs
- * InfisicalReleases.BRANCH_SCRIPT, which cuts the branch from the tag, cherry-picks the commits of
- * the previous release branch after its tag, and pushes. The next tag starts from the branch just
- * created. Each push starts the build of that branch; this step does not wait for builds.
+ * it fetches the previous branch, its upstream tag and the next tag. The push starts the
+ * branch build; this step does not wait for that build.
  *
  * It runs in the tools container. Only github.com/raulstechtips/ URLs get the github-app token,
  * through the environment of each git process; upstream is fetched without credentials.
  *
- * @param mode 'next' for one branch, or 'all' for every missing branch
- * @return the tags whose branches were created, oldest first
+ * @param mode 'next' or 'auto'
+ * @return the tag of the new branch in a list, or an empty list if already current
  * @throws error (fails the build) when no release branch exists, mode is unknown, a source branch
- *     has a merge commit, a cherry-pick does not apply, or a push fails. Branches created before the
- *     failure stay.
+ *     has a merge commit, a cherry-pick does not apply, or a push fails
  */
 List<String> call(String mode) {
     List<String> created = []
@@ -44,19 +41,16 @@ List<String> call(String mode) {
                     echo("No upstream release newer than ${plan.base}.")
                     return
                 }
-                withEnv(['BASE=' + plan.base, 'TAGS=' + plan.tags.join(' ')]) {
+                String tag = plan.tags[0]
+                withEnv(['BASE=' + plan.base, 'TAGS=' + tag]) {
                     sh(InfisicalReleases.FORK_AUTH + InfisicalReleases.FETCH_SCRIPT)
                 }
-                String previous = plan.base
-                plan.tags.each { String tag ->
-                    echo("Creating release/${tag} from ${tag} with the commits of release/${previous}")
-                    withEnv(['PREV=' + previous, 'TAG=' + tag,
-                        'SOURCE=refs/remotes/origin/release/' + previous]) {
-                        sh(InfisicalReleases.FORK_AUTH + InfisicalReleases.BRANCH_SCRIPT)
-                    }
-                    created << tag
-                    previous = tag
+                echo("Creating release/${tag} from ${tag} with the commits of release/${plan.base}")
+                withEnv(['PREV=' + plan.base, 'TAG=' + tag,
+                    'SOURCE=refs/remotes/origin/release/' + plan.base]) {
+                    sh(InfisicalReleases.FORK_AUTH + InfisicalReleases.BRANCH_SCRIPT)
                 }
+                created << tag
             }
         }
     }

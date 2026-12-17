@@ -104,21 +104,20 @@ git update-ref "refs/remotes/origin/release/$TAG" HEAD
     }
 
     /**
-     * Returns the newest release branch tag and the upstream tags to create after it.
+     * Returns the newest release branch tag and at most one newer upstream tag.
      *
-     * Only upstream tags vX.Y.Z count. They are sorted by version, and only tags newer than the
-     * newest release branch are returned.
+     * Manual and scheduled runs both select the next vX.Y.Z tag in version order.
      *
      * @param upstreamTags the upstream tag names
      * @param branches the release branch names, for example release/v0.162.21
-     * @param mode 'next' for the next tag only, or 'all' for every newer tag
-     * @return a map with base (the tag of the newest release branch) and tags (oldest first)
+     * @param mode 'next' or 'auto'
+     * @return a map with base (the newest release branch tag) and tags (empty or the next tag)
      * @throws IllegalArgumentException when no release branch exists or mode is unknown
      */
     @NonCPS
     static Map plan(List<String> upstreamTags, List<String> branches, String mode) {
-        if (!(mode in ['next', 'all'])) {
-            throw new IllegalArgumentException("MODE must be 'next' or 'all'.")
+        if (!(mode in ['next', 'auto'])) {
+            throw new IllegalArgumentException("MODE must be 'next' or 'auto'.")
         }
         List<String> existing = branches.collect { tagOf(it) }.findAll { it != null }
         if (existing.isEmpty()) {
@@ -129,7 +128,7 @@ git update-ref "refs/remotes/origin/release/$TAG" HEAD
         List<String> newer = upstreamTags.findAll { it ==~ ('^' + TAG + '$') }.unique()
             .findAll { version(it) > version(base) }
             .sort { version(it) }
-        [base: base, tags: mode == 'next' ? newer.take(1) : newer]
+        [base: base, tags: newer.take(1)]
     }
 
     @NonCPS
