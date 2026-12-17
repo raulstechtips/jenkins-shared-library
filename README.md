@@ -375,13 +375,24 @@ Put the flags under `pipeline-steps`. `trivy-secret-scan` and `sonarqube` defaul
 | `helm-clean-install` | `helmCleanInstall` | all | Never on `main`. Never in a release run. |
 | `argo-deploy` | `argoDeploy` | all | Only on `main` builds and in release runs. A PR build never deploys. |
 
-For SonarQube, commit a `sonar-project.properties` file in the repository root with
-`sonar.projectKey=<exact key from the imported Sonar project>`. The stage reads only
-this key. If the file is absent, it logs a skip. Fork PRs skip before Jenkins
-binds the global `jenkins-sonarqube` token. The scanner submits the PR head or
+SonarQube uses the GitHub repository from the Jenkins checkout to find the bound
+project. No `sonar-project.properties` file is required. Fork PRs skip before
+Jenkins binds any Sonar credential. The scanner submits the PR head or
 branch to `https://sonar.prod.raulstechtips.dev`; Jenkins does not wait for the
 quality gate. Check the Sonar result in GitHub. Analyze the target branch before
 using its PR results to make merge decisions.
+
+Keep `jenkins-sonarqube` as the analysis token. For lookup, use a separate
+Secret Text credential `jenkins-sonarqube-lookup`: a Sonar user token with
+Browse on all projects, including private projects. Give it no write privileges.
+If there is no visible binding, branch and PR builds stop without creating one.
+
+For automatic import on trusted `main` builds only, scope
+`jenkins-sonarqube-provision` to trusted jobs. Never expose it as a global
+credential available to PR Jenkinsfiles. The provisioning identity needs
+Administer System to verify the complete inventory, Create Projects, and GitHub
+authorization configured in Sonar. If that credential cannot be isolated, leave
+it unset and import new repositories in Sonar instead.
 
 Image builds cache Kaniko `RUN` and `COPY` layers in the selected publish registry.
 When `publish-targets` contains `ghcr`, the cache uses GHCR, including when Harbor is

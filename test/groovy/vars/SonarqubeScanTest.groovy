@@ -18,6 +18,9 @@ class SonarqubeScanTest extends BasePipelineTest {
     private boolean credentialActive
     private boolean failScan
     private List<String> tokensBound
+    private List<Map> resolverCalls = []
+    private String resolvedKey = 'org:project'
+    private IllegalStateException resolverFailure
 
     @Override
     @BeforeEach
@@ -33,8 +36,11 @@ class SonarqubeScanTest extends BasePipelineTest {
 set -eu
 {
   printf 'pwd=%s\\n' "$PWD"
-  printf 'head=%s\\n' "$(git rev-parse HEAD)"
-  printf 'base=%s\\n' "$(git rev-parse -q --verify refs/remotes/origin/main || :)"
+  if test -d .git; then
+    printf 'head=%s\\n' "$(git rev-parse HEAD)"
+    printf 'base=%s\\n' "$(git rev-parse -q --verify refs/remotes/origin/main)"
+    test -f head-only.txt && test ! -e target-only.txt || exit 22
+  fi
   printf 'token=%s\\n' "$SONAR_TOKEN"
   printf 'json=%s\\n' "${SONAR_SCANNER_JSON_PARAMS-unset}"
   printf '%s\\n' "$@"
@@ -47,12 +53,6 @@ set -eu
 exit "$SCANNER_EXIT"
 '''
         assertTrue(scanner.setExecutable(true))
-
-        git('init', '-q', '-b', 'main')
-        git('config', 'user.email', 'test@example.invalid')
-        git('config', 'user.name', 'Scanner Test')
-        git('config', 'commit.gpgsign', 'false')
-        commit('source.txt', 'baseline')
 
         jenkinsEnv = [BRANCH_NAME: 'main']
         binding.setVariable('env', jenkinsEnv)
@@ -80,6 +80,14 @@ exit "$SCANNER_EXIT"
             assertNotNull(revision, 'branch builds must not request a PR revision')
             revision
         }
+        helper.registerAllowedMethod('sonarqubeProjectKey', [Map]) { Map cfg ->
+            assertTrue(tokensBound.isEmpty(), 'resolve the project key before binding the scanner token')
+            resolverCalls << cfg
+            if (resolverFailure) {
+                throw resolverFailure
+            }
+            resolvedKey
+        }
         helper.registerAllowedMethod('error', [String]) { String message ->
             throw new IllegalArgumentException(message)
         }
@@ -89,18 +97,20 @@ exit "$SCANNER_EXIT"
 
     @Test
     void branchUsesExactProjectKeyWithoutLoadingRepositoryScannerSettings() {
-        String key = 'example_repo_09d9e86f-9b20-4fc0-b49e-87ee4e2b2c76'
-        commit('sonar-project.properties', """sonar.projectKey: ${key}
+        resolvedKey = 'example_repo_09d9e86f-9b20-4fc0-b49e-87ee4e2b2c76'
+        new File(workspace, 'sonar-project.properties').text = '''sonar.projectKey=untrusted-project
 sonar.host.url=https://untrusted.invalid
 sonar.scanner.javaExePath=./repository-script
 sonar.qualitygate.wait=true
-""")
+'''
         jenkinsEnv.BRANCH_NAME = 'feature/DEVSECOPS-250'
+        Map cfg = ['sonar-host-url': 'https://also-untrusted.invalid', 'sonar-credentials-id': 'override']
 
-        scan(['sonar-host-url': 'https://also-untrusted.invalid', 'sonar-credentials-id': 'override'])
+        scan(cfg)
 
         List<String> args = receipt.readLines()
-        assertTrue(args.contains("-Dsonar.projectKey=${key}".toString()))
+        assertEquals([cfg], resolverCalls)
+        assertEquals(["-Dsonar.projectKey=${resolvedKey}".toString()], args.findAll { it.startsWith('-Dsonar.projectKey=') })
         assertTrue(args.contains('-Dsonar.host.url=https://sonar.prod.raulstechtips.dev'))
         assertTrue(args.contains('-Dsonar.branch.name=feature/DEVSECOPS-250'))
         assertTrue(args.contains('-Dsonar.qualitygate.wait=false'))
@@ -113,79 +123,156 @@ sonar.qualitygate.wait=true
 
     @Test
     void prScansActualHeadWithTargetRefAndLeavesSyntheticMergeUntouched() {
-        git('checkout', '-q', '-b', 'feature/DEVSECOPS-250')
-        commit('sonar-project.properties', 'sonar.projectKey=org:pr-project\n')
-        String head = git('rev-parse', 'HEAD')
-        git('checkout', '-q', 'main')
-        commit('target-only.txt', 'target file')
-        String base = git('rev-parse', 'HEAD')
-        git('checkout', '-q', '--detach', base)
-        git('merge', '-q', '--no-ff', '--no-edit', head)
-        String merge = git('rev-parse', 'HEAD')
+        Map commits = new ProcessBuilder('/bin/sh', '-c', 'command -v git').start().waitFor() == 0 ?
+            nativePrFixture() : portablePrFixture()
         new File(workspace, 'other-stage-output').text = 'keep me'
         jenkinsEnv.putAll(BRANCH_NAME: 'PR-42', CHANGE_ID: '42', CHANGE_BRANCH: 'feature/DEVSECOPS-250',
             CHANGE_TARGET: 'main')
-        revision = [head: head, base: base]
+        revision = [head: commits.head, base: commits.base]
+        resolvedKey = 'org:pr-project'
 
         scan()
 
         assertTrue(receipt.readLines().containsAll([
-            "head=${head}".toString(), "base=${base}".toString(), '-Dsonar.projectKey=org:pr-project',
+            "head=${commits.head}".toString(), "base=${commits.base}".toString(), '-Dsonar.projectKey=org:pr-project',
             '-Dsonar.pullrequest.key=42', '-Dsonar.pullrequest.branch=feature/DEVSECOPS-250',
-            '-Dsonar.pullrequest.base=main', "-Dsonar.scm.revision=${head}".toString()
+            '-Dsonar.pullrequest.base=main', "-Dsonar.scm.revision=${commits.head}".toString()
         ]))
         assertFalse(receipt.readLines().any { it.startsWith('-Dsonar.branch.name=') })
-        assertEquals(merge, git('rev-parse', 'HEAD'))
+        assertEquals(commits.merge, git('rev-parse', 'HEAD'))
         assertEquals('keep me', new File(workspace, 'other-stage-output').text)
         assertFalse(scanDirectory().exists())
     }
 
     @Test
-    void forkNeverBindsTheGlobalCredentialEvenWithAProjectKey() {
-        commit('sonar-project.properties', 'sonar.projectKey=example_imported\n')
+    void forkSkipsProjectResolutionAndNeverBindsTheGlobalCredential() {
         jenkinsEnv.putAll(CHANGE_FORK: 'external-owner', CHANGE_ID: '42')
 
         scan()
 
-        assertTrue(tokensBound.isEmpty())
-        assertFalse(receipt.exists())
+        assertNotResolvedOrScanned()
     }
 
     @Test
-    void absentProjectKeyFileSkipsWithoutBindingCredential() {
+    void scansWithoutRepositoryProperties() {
         scan()
 
+        assertTrue(receipt.readLines().contains('-Dsonar.projectKey=org:project'))
+    }
+
+    @Test
+    void resolverFailurePropagatesWithoutScanning() {
+        resolverFailure = new IllegalStateException('project lookup failed')
+
+        assertSame(resolverFailure, assertThrows(IllegalStateException) { scan() })
         assertTrue(tokensBound.isEmpty())
         assertFalse(receipt.exists())
     }
 
     @Test
     void invalidProjectKeyFailsBeforeBindingCredential() {
-        commit('sonar-project.properties', 'sonar.projectKey=bad;key\n')
+        [null, '123', 'bad;key', 'org:${env.SONAR_TOKEN}', 'a' * 401].each { String key ->
+            resolvedKey = key
 
-        assertThrows(IllegalArgumentException) { scan() }
-        assertTrue(tokensBound.isEmpty())
-        assertFalse(receipt.exists())
+            assertThrows(IllegalArgumentException) { scan() }
+            assertTrue(tokensBound.isEmpty())
+            assertFalse(receipt.exists())
+        }
     }
 
     @Test
     void refCannotInjectScannerPropertyExpansion() {
-        commit('sonar-project.properties', 'sonar.projectKey=org:project\n')
         jenkinsEnv.BRANCH_NAME = 'feature/${env.SONAR_TOKEN}'
 
         assertThrows(IllegalArgumentException) { scan() }
-        assertTrue(tokensBound.isEmpty())
-        assertFalse(receipt.exists())
+        assertNotResolvedOrScanned()
+    }
+
+    @Test
+    void invalidPrRevisionFailsBeforeProjectResolution() {
+        jenkinsEnv.putAll(CHANGE_ID: '42', CHANGE_BRANCH: 'feature/example', CHANGE_TARGET: 'main')
+        revision = [head: 'bad-head', base: 'a' * 40]
+
+        assertThrows(IllegalArgumentException) { scan() }
+        assertNotResolvedOrScanned()
     }
 
     @Test
     void scannerFailurePropagatesAndRemovesScratchFiles() {
-        commit('sonar-project.properties', 'sonar.projectKey=org:project\n')
         failScan = true
 
         assertThrows(IllegalStateException) { scan() }
         assertTrue(receipt.exists())
         assertFalse(scanSettings().exists())
+    }
+
+    private void assertNotResolvedOrScanned() {
+        assertTrue(resolverCalls.isEmpty())
+        assertTrue(tokensBound.isEmpty())
+        assertFalse(receipt.exists())
+    }
+
+    private Map nativePrFixture() {
+        git('init', '-q', '-b', 'main')
+        git('config', 'user.email', 'test@example.invalid')
+        git('config', 'user.name', 'Scanner Test')
+        git('config', 'commit.gpgsign', 'false')
+        commit('source.txt', 'baseline')
+        git('checkout', '-q', '-b', 'feature/DEVSECOPS-250')
+        commit('head-only.txt', 'PR file')
+        String head = git('rev-parse', 'HEAD')
+        git('checkout', '-q', 'main')
+        commit('target-only.txt', 'target file')
+        String base = git('rev-parse', 'HEAD')
+        git('checkout', '-q', '--detach', base)
+        git('merge', '-q', '--no-ff', '--no-edit', head)
+        [head: head, base: base, merge: git('rev-parse', 'HEAD')]
+    }
+
+    private Map portablePrFixture() {
+        Map commits = [head: 'a' * 40, base: 'b' * 40, merge: 'c' * 40]
+        File gitDir = new File(workspace, '.git')
+        gitDir.mkdir()
+        new File(gitDir, 'pr-head').text = commits.head + '\n'
+        new File(gitDir, 'pr-base').text = commits.base + '\n'
+        new File(gitDir, 'head-only.txt').text = 'PR file'
+        new File(gitDir, 'HEAD').text = commits.merge + '\n'
+        // The JDK agent has no Git. Model only the scanner's local fetch and detached checkout.
+        File stub = new File(bin, 'git')
+        stub.text = '''#!/bin/sh
+set -eu
+case "$1:$2" in
+  check-ref-format:refs/remotes/origin/main) test "$#" = 2 ;;
+  init:-q) test "$#" = 3; mkdir -p "$3/.git/refs/remotes/origin" ;;
+  -C:*)
+    dest=$2; shift 2
+    case "$1" in
+      fetch)
+        test "$#" = 7
+        test "$2 $3 $4" = '--quiet --no-tags --no-recurse-submodules'
+        test "$5" = "$PWD"
+        test "$6" = "$(cat "$5/.git/pr-head")"
+        test "$7" = "$(cat "$5/.git/pr-base"):refs/remotes/origin/main"
+        cp "$5/.git/pr-head" "$dest/.git/FETCH_HEAD"
+        cp "$5/.git/pr-base" "$dest/.git/refs/remotes/origin/main"
+        cp "$5/.git/head-only.txt" "$dest/.git/head-only.txt"
+        ;;
+      -c)
+        test "$#" = 6
+        test "$2 $3 $4 $5" = 'core.hooksPath=/dev/null checkout --quiet --detach'
+        test "$6" = "$(cat "$dest/.git/FETCH_HEAD")"
+        cp "$dest/.git/head-only.txt" "$dest/head-only.txt"
+        printf '%s\\n' "$6" > "$dest/.git/HEAD"
+        ;;
+      *) exit 90 ;;
+    esac ;;
+  rev-parse:HEAD) cat .git/HEAD ;;
+  rev-parse:-q) cat ".git/$4" ;;
+  *) exit 90 ;;
+esac
+'''
+        assertTrue(stub.setExecutable(true))
+        commits
     }
 
     private void scan(Map cfg = [:]) {
@@ -224,7 +311,8 @@ sonar.qualitygate.wait=true
     }
 
     private String git(String... args) {
-        execute(new ProcessBuilder(['git'] + args.toList())).trim()
+        File stub = new File(bin, 'git')
+        execute(new ProcessBuilder([stub.exists() ? stub.absolutePath : 'git'] + args.toList())).trim()
     }
 
     private String execute(ProcessBuilder builder) {

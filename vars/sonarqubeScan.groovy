@@ -1,9 +1,8 @@
-import com.cloudbees.groovy.cps.NonCPS
 import dev.raulstechtips.jenkins.helpers.ShellQuote
 
 /**
  * Submits a branch or same-repository PR analysis from a Jenkins Git checkout.
- * The repository supplies only the project key; it does not configure the scanner.
+ * Resolves the project key separately and does not load repository scanner settings.
  */
 def call(Map cfg) {
     if (env.CHANGE_FORK) {
@@ -41,19 +40,13 @@ def call(Map cfg) {
     }
 
     container('sonarqube') {
-        // Read Git data, not a workspace file that a build step or symlink may have replaced.
-        String config = ShellQuote.quote(head + ':sonar-project.properties')
-        String text = sh(returnStdout: true, script: 'set -eu\n' +
-            'git cat-file -e ' + ShellQuote.quote(head + '^{commit}') + '\n' +
-            'if git cat-file -e ' + config + ' 2>/dev/null; then\n' +
-            '  printf "\\n"\n' +
-            '  git cat-file blob ' + config + '\n' +
-            'fi\n')
-        if (!text) {
-            echo 'SonarQube: no sonar-project.properties at the analysis revision; skipping scan'
-            return
+        if (changeId) {
+            sh('git check-ref-format ' + ShellQuote.quote(targetRef))
         }
-        String key = projectKey(text)
+        String key = sonarqubeProjectKey(cfg)
+        if (!(key ==~ /[A-Za-z0-9_.:-]*[A-Za-z_.:-][A-Za-z0-9_.:-]*/) || key.length() > 400) {
+            error('SonarQube: resolver returned an invalid project key')
+        }
 
         String scratch = sh(returnStdout: true, script: 'mktemp -d /tmp/jenkins-sonar.XXXXXXXX').trim()
         String quotedScratch = ShellQuote.quote(scratch)
@@ -65,8 +58,7 @@ def call(Map cfg) {
                 // Use an independent Git directory and the exact SCM revisions. No remote
                 // credentials, and no checkout, branch changes, or cleanup in the main workspace.
                 String source = quotedScratch + '/source'
-                prepare += 'git check-ref-format ' + ShellQuote.quote(targetRef) + '\n' +
-                    'git init -q ' + source + '\n' +
+                prepare += 'git init -q ' + source + '\n' +
                     'git -C ' + source + ' fetch --quiet --no-tags --no-recurse-submodules "$PWD" ' +
                     ShellQuote.quote(head) + ' ' + ShellQuote.quote(base + ':' + targetRef) + '\n' +
                     'git -C ' + source + ' -c core.hooksPath=/dev/null checkout --quiet --detach ' +
@@ -95,19 +87,4 @@ def call(Map cfg) {
             sh('rm -rf -- ' + quotedScratch)
         }
     }
-}
-
-@NonCPS
-private String projectKey(String text) {
-    Properties properties = new Properties()
-    try {
-        properties.load(new StringReader(text))
-    } catch (IllegalArgumentException ignored) {
-        throw new IllegalArgumentException('SonarQube: malformed sonar-project.properties')
-    }
-    String key = properties.getProperty('sonar.projectKey')?.trim()
-    if (!(key ==~ /[A-Za-z0-9_.:-]*[A-Za-z_.:-][A-Za-z0-9_.:-]*/) || key.length() > 400) {
-        throw new IllegalArgumentException('SonarQube: sonar-project.properties must declare a valid sonar.projectKey')
-    }
-    return key
 }
