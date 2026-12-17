@@ -7,8 +7,8 @@ import groovy.json.JsonSlurperClassic
 /**
  * Resolve the GitHub checkout, never a project name or a repository-supplied key.
  *
- * jenkins-sonarqube-lookup must be a read-only user token with Browse on every
- * project (including private and newly created projects).
+ * jenkins-sonarqube is the same user token used for analysis. Grant Browse and
+ * Execute Analysis on the projects Jenkins scans, including private projects.
  * Do not grant it Create Projects or Administer System. A PR can establish only
  * uniqueness within its visible projects. Maintain Browse via permission templates.
  *
@@ -63,7 +63,7 @@ String call(Map cfg) {
 }
 
 private String lookup(String repo, Set visible) {
-    return withCredentials([string(credentialsId: 'jenkins-sonarqube-lookup', variable: 'SONAR_API_TOKEN')]) {
+    return withCredentials([string(credentialsId: 'jenkins-sonarqube', variable: 'SONAR_API_TOKEN')]) {
         visible.addAll(projects('components/search'))
         String match = null
         for (String key in visible) {

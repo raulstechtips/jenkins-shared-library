@@ -382,9 +382,9 @@ branch to `https://sonar.prod.raulstechtips.dev`; Jenkins does not wait for the
 quality gate. Check the Sonar result in GitHub. Analyze the target branch before
 using its PR results to make merge decisions.
 
-Keep `jenkins-sonarqube` as the analysis token. For lookup, use a separate
-Secret Text credential `jenkins-sonarqube-lookup`: a Sonar user token with
-Browse on all projects, including private projects. Give it no write privileges.
+Use the existing `jenkins-sonarqube` Secret Text credential for lookup and
+analysis. Store a Sonar User Token issued by a non-admin Jenkins account with
+Browse and Execute Analysis on the projects it scans, including private projects.
 If there is no visible binding, branch and PR builds stop without creating one.
 
 For automatic import on trusted `main` builds only, scope

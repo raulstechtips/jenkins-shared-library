@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test
 import static org.junit.jupiter.api.Assertions.*
 
 class SonarqubeProjectKeyTest extends BasePipelineTest {
-    private static final String SCAN = 'jenkins-sonarqube-lookup'
+    private static final String SCAN = 'jenkins-sonarqube'
     private static final String PROVISION = 'jenkins-sonarqube-provision'
     private static final String SEARCH = 'components/search?qualifiers=TRK&ps=100&p=1'
     private static final String GLOBAL = 'projects/search?qualifiers=TRK&ps=100&p=1'
