@@ -72,7 +72,7 @@ class InfisicalConfigurablePipelineTest extends DeclarativePipelineTest {
             record('unpinAptPackages', cfg, keep)
             []
         })
-        ['trivySecretScan', 'opengrepScan'].each { String name ->
+        ['trivySecretScan', 'opengrepScan', 'sonarqubeScan'].each { String name ->
             helper.registerAllowedMethod(name, [Map], { Map cfg -> record(name, cfg) })
         }
         helper.registerAllowedMethod('secobserveGate', [Map], { Map cfg ->
@@ -96,9 +96,9 @@ class InfisicalConfigurablePipelineTest extends DeclarativePipelineTest {
     void releaseBranchBuildsAndScansTheImage() {
         runPipeline()
         assertEquals(['Checkout', 'Unpin apt packages', 'Trivy secret scan', 'Prepare image context',
-            'Build image', 'Trivy image scan', 'SecObserve security gate'], leafStages())
+            'Build image', 'SonarQube scan', 'Trivy image scan', 'SecObserve security gate'], leafStages())
         assertEquals(['unpinAptPackages', 'trivySecretScan', 'stash', 'buildDockerImage',
-            'trivyImageScan', 'secobserveGate'], calls*.name)
+            'sonarqubeScan', 'trivyImageScan', 'secobserveGate'], calls*.name)
         assertEquals(2, callNamed('secobserveGate').reportCount)
         assertEquals(['infisical'], callNamed('unpinAptPackages').argument)
         assertEquals('v0.162.21-release-3e32d-13', observedConfig.version)
@@ -120,7 +120,7 @@ class InfisicalConfigurablePipelineTest extends DeclarativePipelineTest {
         def pipeline = declaration.stages['Pipeline']
         assertEquals('generic', pipeline.agent.kubernetes.inheritFrom)
         Map pod = new Yaml().load(pipeline.agent.kubernetes.yaml)
-        assertEquals(['tools', 'trivy'], pod.spec.containers*.name)
+        assertEquals(['tools', 'trivy', 'sonarqube'], pod.spec.containers*.name)
         def builder = pipeline.stages['Build image']
         assertEquals('builder-large', builder.agent.kubernetes.inheritFrom)
         assertEquals('jenkins-builds', builder.agent.kubernetes.namespace)
@@ -149,7 +149,8 @@ class InfisicalConfigurablePipelineTest extends DeclarativePipelineTest {
     void scanFlagOffSkipsOnlyTheImageScan() {
         configText = configText.replace('trivy-scan: true', 'trivy-scan: false')
         runPipeline()
-        assertEquals(['unpinAptPackages', 'trivySecretScan', 'stash', 'buildDockerImage', 'secobserveGate'], calls*.name)
+        assertEquals(['unpinAptPackages', 'trivySecretScan', 'stash', 'buildDockerImage', 'sonarqubeScan',
+            'secobserveGate'], calls*.name)
     }
 
     @Test
@@ -158,8 +159,8 @@ class InfisicalConfigurablePipelineTest extends DeclarativePipelineTest {
             '  pipeline-steps:\n    trivy-secret-scan: false')
         runPipeline()
         assertEquals(['Checkout', 'Unpin apt packages', 'Prepare image context',
-            'Build image', 'Trivy image scan', 'SecObserve security gate'], leafStages())
-        assertEquals(['unpinAptPackages', 'stash', 'buildDockerImage', 'trivyImageScan', 'secobserveGate'],
+            'Build image', 'SonarQube scan', 'Trivy image scan', 'SecObserve security gate'], leafStages())
+        assertEquals(['unpinAptPackages', 'stash', 'buildDockerImage', 'sonarqubeScan', 'trivyImageScan', 'secobserveGate'],
             calls*.name)
         assertJobStatusSuccess()
     }
@@ -169,8 +170,8 @@ class InfisicalConfigurablePipelineTest extends DeclarativePipelineTest {
         configText = configText.replace('  pipeline-steps:',
             '  pipeline-steps:\n    opengrep-scan: true')
         runPipeline()
-        assertEquals(['buildDockerImage', 'opengrepScan', 'trivyImageScan', 'secobserveGate'],
-            calls.takeRight(4)*.name)
+        assertEquals(['buildDockerImage', 'opengrepScan', 'sonarqubeScan', 'trivyImageScan', 'secobserveGate'],
+            calls.takeRight(5)*.name)
         assertEquals(3, callNamed('secobserveGate').reportCount)
         assertJobStatusSuccess()
     }
@@ -201,7 +202,7 @@ class InfisicalConfigurablePipelineTest extends DeclarativePipelineTest {
     void secretReportStillReachesGateWhenImageBuildIsDisabled() {
         configText = configText.replace('build-docker-image: true', 'build-docker-image: false')
         runPipeline()
-        assertEquals(['unpinAptPackages', 'trivySecretScan', 'secobserveGate'], calls*.name)
+        assertEquals(['unpinAptPackages', 'trivySecretScan', 'sonarqubeScan', 'secobserveGate'], calls*.name)
         assertEquals(1, callNamed('secobserveGate').reportCount)
         assertJobStatusSuccess()
     }
@@ -213,7 +214,8 @@ class InfisicalConfigurablePipelineTest extends DeclarativePipelineTest {
             .replace('build-docker-image: true', 'build-docker-image: false')
         runPipeline()
 
-        assertEquals(['unpinAptPackages', 'trivySecretScan', 'trivyImageScan', 'secobserveGate'], calls*.name)
+        assertEquals(['unpinAptPackages', 'trivySecretScan', 'sonarqubeScan', 'trivyImageScan', 'secobserveGate'],
+            calls*.name)
         assertNull(callNamed('trivyImageScan').argument)
         assertEquals(2, callNamed('secobserveGate').reportCount)
         assertJobStatusSuccess()

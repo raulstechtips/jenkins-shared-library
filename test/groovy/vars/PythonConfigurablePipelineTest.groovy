@@ -16,7 +16,7 @@ class PythonConfigurablePipelineTest extends LanguagePipelineTestSupport {
         runPipeline()
 
         assertEquals(['Checkout', 'Trivy secret scan', 'Build', 'Unit test',
-            'Prepare image context', 'Build image', 'Opengrep scan', 'Trivy image scan',
+            'Prepare image context', 'Build image', 'Opengrep scan', 'SonarQube scan', 'Trivy image scan',
             'SecObserve security gate'], leafStages())
         assertEquals('python', observedConfig.type)
         assertEquals('bash scripts/build-image-context.sh', observedConfig['build-command'])
@@ -37,7 +37,7 @@ class PythonConfigurablePipelineTest extends LanguagePipelineTestSupport {
         runPipeline()
 
         Map pod = pod()
-        assertEquals(['tools', 'trivy', 'python'], pod.spec.containers*.name)
+        assertEquals(['tools', 'trivy', 'sonarqube', 'python'], pod.spec.containers*.name)
         Map python = pod.spec.containers.find { it.name == 'python' }
         assertEquals(tools().python.image, python.image)
         assertTrue(python.image.startsWith('ghcr.io/astral-sh/uv:'))

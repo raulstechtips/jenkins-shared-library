@@ -357,7 +357,7 @@ Argo CD Applications with automatic sync deploy the new version at once. For pro
 
 ## 4. Flags and branch rules
 
-Put the flags under `pipeline-steps`. Every flag is `false` by default, except `trivy-secret-scan`, which is `true`.
+Put the flags under `pipeline-steps`. `trivy-secret-scan` and `sonarqube` default to `true`. The other flags default to `false`.
 
 | Flag | Vars that run | Pipelines | Branch rule |
 | --- | --- | --- | --- |
@@ -366,6 +366,7 @@ Put the flags under `pipeline-steps`. Every flag is `false` by default, except `
 | `trivy-secret-scan` | `trivySecretScan`, early. **`true` by default.** Set it to `false` for a repo that you do not own, where test fixtures contain keys. | all | all |
 | `trivy-scan` | `trivyImageScan` and `trivyChartScan` after publication | all | all |
 | `opengrep-scan` | `opengrepScan` after publication | all | all |
+| `sonarqube` | Submit analysis to production SonarQube. Set to `false` to skip it. This is independent of OpenGrep. | all | branch and PR builds |
 | `build` | `runBuildCommand` | java, python, node | all |
 | `unit-test` | `runTestCommand` | all | all |
 | `build-docker-image` | `buildDockerImage` | all | all |
@@ -373,6 +374,14 @@ Put the flags under `pipeline-steps`. Every flag is `false` by default, except `
 | `helm-install` | `helmInstall` | all | Never on `main`. Never in a release run. Skipped when `helm-clean-install` is also true. |
 | `helm-clean-install` | `helmCleanInstall` | all | Never on `main`. Never in a release run. |
 | `argo-deploy` | `argoDeploy` | all | Only on `main` builds and in release runs. A PR build never deploys. |
+
+For SonarQube, commit a `sonar-project.properties` file in the repository root with
+`sonar.projectKey=<exact key from the imported Sonar project>`. The stage reads only
+this key. If the file is absent, it logs a skip. Fork PRs skip before Jenkins
+binds the global `jenkins-sonarqube` token. The scanner submits the PR head or
+branch to `https://sonar.prod.raulstechtips.dev`; Jenkins does not wait for the
+quality gate. Check the Sonar result in GitHub. Analyze the target branch before
+using its PR results to make merge decisions.
 
 Image builds cache Kaniko `RUN` and `COPY` layers in the selected publish registry.
 When `publish-targets` contains `ghcr`, the cache uses GHCR, including when Harbor is

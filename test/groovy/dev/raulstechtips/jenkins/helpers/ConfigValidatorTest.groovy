@@ -30,13 +30,14 @@ class ConfigValidatorTest {
         assertEquals([], cfg['docker-image']['build-args'])
         Set flags = ['helm-test', 'trivy-scan', 'opengrep-scan', 'unit-test',
             'build-docker-image', 'helm-package-upload', 'helm-install',
-            'helm-clean-install', 'argo-deploy', 'trivy-secret-scan'] as Set
+            'helm-clean-install', 'argo-deploy', 'trivy-secret-scan', 'sonarqube'] as Set
         if (type in ['java', 'python', 'node']) {
             flags.add('build')
         }
         assertEquals(flags, cfg['pipeline-steps'].keySet())
         assertTrue(cfg['pipeline-steps'].values().every { it instanceof Boolean })
         assertTrue(cfg['pipeline-steps']['trivy-secret-scan'])
+        assertTrue(cfg['pipeline-steps'].sonarqube)
         assertNotSame(raw['project-config'], cfg)
         cfg
     }

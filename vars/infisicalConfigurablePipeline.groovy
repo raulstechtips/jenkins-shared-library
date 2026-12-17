@@ -7,7 +7,7 @@ import dev.raulstechtips.jenkins.helpers.RegistryCatalog
  *
  * It loads project-pipeline-config.yaml with the cluster shape and runs: checkout and version,
  * the apt unpin of the image Dockerfile (the infisical CLI pin stays), the Trivy secret scan,
- * the image build on the builder agent, optional opengrep scan, Trivy image scan and SecObserve
+ * the image build on the builder agent, opengrep scan, SonarQube scan, Trivy image scan and SecObserve
  * security gate. The Trivy secret scan runs when trivy-secret-scan is true, and the Trivy image
  * scan runs when trivy-scan is true. The image build runs when
  * build-docker-image is true. There are no unit tests, Helm steps or deploys.
@@ -112,6 +112,14 @@ def call() {
                         }
                         steps {
                             opengrepScan(cfg)
+                        }
+                    }
+                    stage('SonarQube scan') {
+                        when {
+                            expression { PipelineSteps.shouldRun(cfg, 'sonarqube') }
+                        }
+                        steps {
+                            sonarqubeScan(cfg)
                         }
                     }
                     stage('Trivy image scan') {

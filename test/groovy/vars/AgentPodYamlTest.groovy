@@ -66,6 +66,7 @@ class AgentPodYamlTest extends BasePipelineTest {
             'helm-test': true,
             'trivy-scan': true,
             'opengrep-scan': true,
+            'sonarqube': true,
             'unit-test': true,
             'build-docker-image': true,
             'helm-package-upload': true,
@@ -74,8 +75,23 @@ class AgentPodYamlTest extends BasePipelineTest {
             'argo-deploy': true
         ]))
 
-        assertEquals(['tools', 'helm', 'kubeconform', 'trivy'], result.spec.containers*.name)
+        assertEquals(['tools', 'helm', 'kubeconform', 'trivy', 'sonarqube'], result.spec.containers*.name)
         assertTrue(result.spec.containers.every { it.image.contains('@sha256:') })
+    }
+
+    @Test
+    void sonarqubeUsesThePinnedOfficialImageWithoutRoot() {
+        Map spec = pod(config('cluster', false, [sonarqube: true])).spec
+        Map scanner = spec.containers.find { it.name == 'sonarqube' }
+
+        assertTrue(scanner.image ==~ /sonarsource\/sonar-scanner-cli:[^@]+@sha256:[0-9a-f]{64}/)
+        assertEquals("sonarsource/sonar-scanner-cli:${tools.sonarqube.version}@${tools.sonarqube.digest}".toString(),
+            scanner.image)
+        assertEquals(['sleep'], scanner.command)
+        assertEquals(['infinity'], scanner.args)
+        assertTrue(spec.securityContext.runAsNonRoot)
+        assertEquals(1000, scanner.securityContext.runAsUser)
+        assertFalse(spec.automountServiceAccountToken)
     }
 
     @Test

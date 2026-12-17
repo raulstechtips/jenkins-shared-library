@@ -18,7 +18,7 @@ class NodeConfigurablePipelineTest extends LanguagePipelineTestSupport {
 
         assertEquals(['Checkout', 'Render', 'Trivy secret scan', 'Build', 'Unit test',
             'Helm test', 'Prepare image context', 'Build image', 'Package and upload chart',
-            'Opengrep scan', 'Trivy image scan', 'Trivy chart scan', 'SecObserve security gate',
+            'Opengrep scan', 'SonarQube scan', 'Trivy image scan', 'Trivy chart scan', 'SecObserve security gate',
             'Update chart version'], leafStages())
         assertEquals('node', observedConfig.type)
         assertEquals('pnpm install --frozen-lockfile --ignore-scripts && pnpm build', observedConfig['build-command'])
@@ -77,7 +77,7 @@ class NodeConfigurablePipelineTest extends LanguagePipelineTestSupport {
         runPipeline()
 
         Map pod = pod()
-        assertEquals(['tools', 'helm', 'kubeconform', 'trivy', 'node'], pod.spec.containers*.name)
+        assertEquals(['tools', 'helm', 'kubeconform', 'trivy', 'sonarqube', 'node'], pod.spec.containers*.name)
         Map node = pod.spec.containers.find { it.name == 'node' }
         assertEquals(tools().node.image, node.image)
         assertTrue(node.image.startsWith('node:24.'))

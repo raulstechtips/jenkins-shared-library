@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- [DEVSECOPS-250](https://raulstechtips.atlassian.net/browse/DEVSECOPS-250)
+  - Run SonarQube analysis by default for branch and pull request builds. Set `pipeline-steps.sonarqube: false` to disable it.
+
 ### Changed
 
 - Hotfix: Include images from `project-config.trivy-image-sources` in the existing Trivy image scan, even without a built image or chart, and enable it for the library's `tools.yaml`.
