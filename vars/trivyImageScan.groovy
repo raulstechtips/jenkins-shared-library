@@ -5,13 +5,14 @@ import dev.raulstechtips.jenkins.helpers.ShellQuote
 import java.security.MessageDigest
 
 /**
- * Scans built and rendered images into CycloneDX reports for SecObserve.
+ * Scans built, rendered, and explicitly listed YAML images into CycloneDX reports for SecObserve.
  * Findings with no fixed version are left out. Trivy applies the VEX repositories of
  * project-config.vex-repos first, then the global list in trivy-vex-repos.yaml.
  * cfg.securityReports is initialized by the pipeline. Scanner errors fail the build.
  */
 def call(Map cfg, String builtImageRef) {
     List upstream = cfg.containsKey('upstreamImages') ? cfg.upstreamImages : upstreamImages(cfg)
+    List sources = sourceImages(cfg['trivy-image-sources'] ?: [])
     Map registries = readYaml(text: libraryResource('dev/raulstechtips/jenkins/registries.yaml'))
     List globalVexRepos = readYaml(text: libraryResource('dev/raulstechtips/jenkins/trivy-vex-repos.yaml')).repositories
     // Trivy reads VEX repositories only from <XDG_DATA_HOME>/.trivy/vex/repository.yaml.
@@ -32,16 +33,19 @@ def call(Map cfg, String builtImageRef) {
         scanImage([ref: builtImageRef, service: 'trivy-image:built:' + cfg['docker-image'].name,
             origin: imageOrigin(builtImageRef)], cfg, registries)
     }
-    Map slots = [:]
-    upstream.each { String ref ->
-        String identity = ref.contains('@') ? ref.split('@', 2)[1] : (builtAliases[ref] ?: ref)
-        if (seen.add(identity)) {
-            String origin = imageOrigin(ref)
-            // Separate repeated repository uses without putting changing versions in the service.
-            int slot = (slots[origin] ?: 0) + 1
-            slots[origin] = slot
-            scanImage([ref: ref, service: "trivy-image:chart:${origin}:${slot}".toString(),
-                origin: origin], cfg, registries)
+    // Process chart references first so adding sources does not change existing chart services.
+    [chart: upstream, source: sources].each { String kind, List refs ->
+        Map slots = [:]
+        refs.each { String ref ->
+            String identity = ref.contains('@') ? ref.split('@', 2)[1] : (builtAliases[ref] ?: ref)
+            if (seen.add(identity)) {
+                String origin = imageOrigin(ref)
+                // Separate repeated repository uses without putting changing versions in the service.
+                int slot = (slots[origin] ?: 0) + 1
+                slots[origin] = slot
+                scanImage([ref: ref, service: "trivy-image:${kind}:${origin}:${slot}".toString(),
+                    origin: origin], cfg, registries)
+            }
         }
     }
 }
@@ -72,6 +76,48 @@ List upstreamImages(Map cfg) {
         }
     }
     return upstream
+}
+
+private List sourceImages(List paths) {
+    List refs = []
+    for (String path : paths) {
+        String values
+        container('tools') {
+            // Check the Git tree mode, not the working tree: a symlink is also a Git blob.
+            values = sh(script:
+                'set +x\n' +
+                'entry=$(git --literal-pathspecs ls-tree --full-tree HEAD -- ' + ShellQuote.quote(path) +
+                ') || exit 1\n' +
+                'case "$entry" in\n' +
+                '  "100644 blob "*|"100755 blob "*) ;;\n' +
+                '  *) printf \'Not a regular file in HEAD: %s\\n\' ' + ShellQuote.quote(path) + ' >&2; exit 1 ;;\n' +
+                'esac\n' +
+                'yaml=$(git show ' + ShellQuote.quote('HEAD:' + path) + ') || exit 1\n' +
+                'printf \'%s\\n\' "$yaml" | ' +
+                'yq eval-all \'[(.. | select(has("image")) | .image) | select(tag == "!!str")]\' -',
+                returnStdout: true)
+        }
+        // Read complete scalars so a multiline value cannot be split into extra image references.
+        List images = readYaml(text: values)
+        images.eachWithIndex { String ref, int index ->
+            if (!validSourceReference(ref)) {
+                error("Invalid image reference #${index + 1} in trivy-image-sources file '${path}'.")
+            }
+            refs.add(ref)
+        }
+    }
+    return refs
+}
+
+@NonCPS
+private boolean validSourceReference(String ref) {
+    // Docker distribution reference syntax: optional registry, repository, optional tag and digest.
+    String hostPart = /[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?/
+    String registry = /(?:${hostPart}(?:\.${hostPart})*|\[[a-fA-F0-9:]+\])(?::[0-9]+)?/
+    String name = /[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*/
+    String tag = /:[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}/
+    String digest = /@[a-zA-Z][a-zA-Z0-9]*(?:[-_+.][a-zA-Z][a-zA-Z0-9]*)*:[a-fA-F0-9]{32,}/
+    ref ==~ /(?:${registry}\/)?${name}(?:\/${name})*(?:${tag})?(?:${digest})?/
 }
 
 private void scanImage(Map image, Map cfg, Map registries) {

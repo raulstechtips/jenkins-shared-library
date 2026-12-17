@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Hotfix: Include images from `project-config.trivy-image-sources` in the existing Trivy image scan, even without a built image or chart, and enable it for the library's `tools.yaml`.
+
 ### Fixed
 
 ## [1.1.0] - 2026-12-16

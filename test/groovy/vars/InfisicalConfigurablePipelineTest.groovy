@@ -206,6 +206,19 @@ class InfisicalConfigurablePipelineTest extends DeclarativePipelineTest {
         assertJobStatusSuccess()
     }
 
+    @Test
+    void explicitImageSourcesRunImageScanWhenImageBuildIsDisabled() {
+        configText = configText.replace('  pipeline-steps:',
+            '  trivy-image-sources: [tools.yaml]\n  pipeline-steps:')
+            .replace('build-docker-image: true', 'build-docker-image: false')
+        runPipeline()
+
+        assertEquals(['unpinAptPackages', 'trivySecretScan', 'trivyImageScan', 'secobserveGate'], calls*.name)
+        assertNull(callNamed('trivyImageScan').argument)
+        assertEquals(2, callNamed('secobserveGate').reportCount)
+        assertJobStatusSuccess()
+    }
+
     private void runPipeline() {
         loadScript('vars/infisicalConfigurablePipeline.groovy').call()
     }

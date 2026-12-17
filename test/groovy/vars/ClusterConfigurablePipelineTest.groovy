@@ -331,6 +331,21 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
     }
 
     @Test
+    void explicitImageSourcesRunImageScanWithoutChartOrBuild() {
+        chartPresent = false
+        configText = 'project-config:\n  project-name: demo\n  trivy-image-sources: [tools.yaml]\n' +
+            '  pipeline-steps:\n    trivy-scan: true\n'
+        runPipeline()
+
+        assertNull(callNamed('renderChart'))
+        assertNull(callNamed('buildDockerImage'))
+        assertEquals('Trivy image scan', callNamed('trivyImageScan')?.stage)
+        assertNull(callNamed('trivyImageScan').argument)
+        assertNotNull(callNamed('secobserveGate'))
+        assertJobStatusSuccess()
+    }
+
+    @Test
     void builtImageWithoutUpstreamsStillRunsImageScan() {
         configText = fixture('jenkins')
         upstreamImages = []

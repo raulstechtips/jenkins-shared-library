@@ -48,6 +48,8 @@ class ConfigSchema implements Serializable {
             'security-gate-fail': [type: 'boolean', defaultValue: false],
             // Extra Trivy VEX repository URLs, tried before the global list in trivy-vex-repos.yaml.
             'vex-repos': [type: 'list', defaultValue: []],
+            // Literal YAML file paths relative to the repo root.
+            'trivy-image-sources': [type: 'list', defaultValue: []],
             'helm-image-tag-path': [type: 'string', defaultValue: ''],
             'docker-image': [type: 'map', children: [
                 name: [type: 'string', defaultValue: null],

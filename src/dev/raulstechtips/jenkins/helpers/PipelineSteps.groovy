@@ -4,8 +4,8 @@ import com.cloudbees.groovy.cps.NonCPS
 
 /**
  * Decides which declared stages run from one immutable table shared by all pipeline types.
- * Preconditions read the current config, so image scans use the digest and upstream images
- * available when the stage is reached.
+ * Image scans can use configured source files or the digest and rendered images available
+ * when the stage is reached.
  */
 class PipelineSteps implements Serializable {
     static final Map<String, Map> RULES = Collections.unmodifiableMap([
@@ -18,7 +18,7 @@ class PipelineSteps implements Serializable {
         'helm-test': Collections.unmodifiableMap([flag: 'helm-test']),
         'build-docker-image': Collections.unmodifiableMap([flag: 'build-docker-image']),
         'trivy-image-scan': Collections.unmodifiableMap([
-            flag: 'trivy-scan', needs: 'imageOrUpstreamImages']),
+            flag: 'trivy-scan', needs: 'imageScanInput']),
         'helm-package-upload': Collections.unmodifiableMap([flag: 'helm-package-upload']),
         'trivy-chart-scan': Collections.unmodifiableMap([
             flag: 'trivy-scan', alsoFlag: 'helm-package-upload']),
@@ -85,8 +85,8 @@ class PipelineSteps implements Serializable {
             return false
         }
         switch (rule.needs) {
-            case 'imageOrUpstreamImages':
-                return (cfg.digest || cfg.upstreamImages) as boolean
+            case 'imageScanInput':
+                return (cfg.digest || cfg.upstreamImages || cfg['trivy-image-sources']) as boolean
             case 'chartPresent':
                 return cfg.chartPresent as boolean
             case 'nonMainBranch':

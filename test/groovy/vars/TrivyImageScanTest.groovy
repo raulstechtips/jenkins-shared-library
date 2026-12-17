@@ -2,12 +2,17 @@ package vars
 
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.io.TempDir
 import java.util.concurrent.TimeUnit
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
 import static org.junit.jupiter.api.Assertions.*
 
 class TrivyImageScanTest extends TrivyTestSupport {
+    @TempDir
+    File sourceWorkspace
+
     @Test
     @Tag('release-integration')
     void discoversCnpgPostgresWithContainerImagesUsingRealYq() {
@@ -67,6 +72,110 @@ class TrivyImageScanTest extends TrivyTestSupport {
         assertEquals(1, searches.size())
         assertEquals(1, shells.count { it.script.startsWith('yq eval-all') })
         assertScanCommands('image', 5)
+    }
+
+    @Test
+    void sourceInventoryDeduplicatesAgainstBuiltAliasesAndChartWithoutRenumberingChartServices() {
+        cfg.upstreamImages = ['example/service:stable', 'example/service:canary']
+        cfg['trivy-image-sources'] = ['tools.yaml', 'other.yml']
+        String digest = 'sha256:' + ('a' * 64)
+        helper.registerAllowedMethod('sh', [Map]) { Map args ->
+            if (args.script.contains('HEAD:tools.yaml')) {
+                return """- ghcr.io/raulstechtips/demo:1.2.3
+- mirror.example/demo@${digest}
+- example/service:stable
+- example/service:new
+"""
+            }
+            '- example/service:new\n- example/service:old\n'
+        }
+
+        loadScript('vars/trivyImageScan.groovy').call(cfg, builtRef())
+
+        assertEquals([builtRef(), 'example/service:stable', 'example/service:canary',
+            'example/service:new', 'example/service:old'],
+            scans('image').collect { shellArguments(it.script).last() })
+        assertEquals(['trivy-image:built:demo', 'trivy-image:chart:example/service:1',
+            'trivy-image:chart:example/service:2', 'trivy-image:source:example/service:1',
+            'trivy-image:source:example/service:2'], cfg.securityReports*.service)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ['--debug', '', 'https://example/tools', 'example/tools:',
+        'example/tools:1\nexample/tools:2'])
+    void invalidSourceReferencesFailBeforeAnyImageScan(String invalidRef) {
+        cfg.upstreamImages = ['example/chart:stable']
+        cfg['trivy-image-sources'] = ['tools.yaml']
+        helper.registerAllowedMethod('sh', [Map]) { Map args ->
+            groovy.json.JsonOutput.toJson(['example/tools:stable', invalidRef])
+        }
+
+        def scanner = loadScript('vars/trivyImageScan.groovy')
+        def failure = assertThrows(IllegalStateException) { scanner.call(cfg, builtRef()) }
+
+        assertTrue(failure.message.contains("Invalid image reference #2 in trivy-image-sources file 'tools.yaml'"))
+        assertTrue(scans('image').empty)
+    }
+
+    @Test
+    @Tag('release-integration')
+    void scansOnlyStringImagesFromListedFilesInHeadWithoutChartOrBuild() {
+        new File(sourceWorkspace, 'tools.yaml').text = '''tools:
+  - image: example/tools:stable
+  - image: [example/not-a-string:1]
+  - image: {name: example/not-a-string}
+  - image: false
+  - image: 123
+  - image: null
+---
+image: example/service:1
+'''
+        new File(sourceWorkspace, 'other.yml').text = 'image: example.com:5000/other:RC1\n'
+        new File(sourceWorkspace, 'unlisted.yaml').text = 'image: example/unlisted:1\n'
+        setSourceHead()
+        sourceShell('rm tools.yaml; ln -s unlisted.yaml tools.yaml')
+        cfg['trivy-image-sources'] = ['tools.yaml', 'other.yml']
+
+        loadScript('vars/trivyImageScan.groovy').call(cfg, null)
+
+        assertEquals(['example/tools:stable', 'example/service:1', 'example.com:5000/other:RC1'],
+            scans('image').collect { shellArguments(it.script).last() })
+    }
+
+    @Test
+    @Tag('release-integration')
+    void rejectsSymlinksAndFilesMissingFromHead() {
+        new File(sourceWorkspace, 'target.yaml').text = 'image: example/target:1\n'
+        // A symlink blob whose text also happens to be valid YAML must not be parsed.
+        sourceShell('ln -s "image: example/from-symlink:1" link.yaml')
+        setSourceHead()
+        new File(sourceWorkspace, 'local.yaml').text = 'image: example/local:1\n'
+        def scanner = loadScript('vars/trivyImageScan.groovy')
+
+        ['link.yaml', 'local.yaml'].each { String path ->
+            cfg['trivy-image-sources'] = [path]
+            def failure = assertThrows(IllegalStateException) { scanner.call(cfg, null) }
+            assertTrue(failure.message.contains('Not a regular file in HEAD: ' + path), failure.message)
+        }
+        assertTrue(scans('image').empty)
+    }
+
+    private void setSourceHead() {
+        // A tree ref suffices for HEAD:path and avoids creating a test commit.
+        sourceShell('git init -q && git add -A && git update-ref refs/fixtures/tree "$(git write-tree)"' +
+            ' && git symbolic-ref HEAD refs/fixtures/tree')
+        helper.registerAllowedMethod('sh', [Map]) { Map args -> sourceShell(args.script.toString()) }
+    }
+
+    private String sourceShell(String script) {
+        Process process = new ProcessBuilder('/bin/sh', '-c', script).directory(sourceWorkspace)
+            .redirectErrorStream(true).start()
+        assertTrue(process.waitFor(10, TimeUnit.SECONDS), 'source discovery did not exit')
+        String text = process.inputStream.getText('UTF-8')
+        if (process.exitValue() != 0) {
+            throw new IllegalStateException(text)
+        }
+        text
     }
 
     @Test
