@@ -40,7 +40,7 @@ class PodSpecBuilder implements Serializable {
         if (buildContainers[cfg.type]) {
             names.add(buildContainers[cfg.type])
         }
-        Map memoryLimits = [sonarqube: '4Gi', node: '3Gi', trivy: '2Gi', jdk: '2Gi', python: '2Gi']
+        Map memoryLimits = [sonarqube: '6Gi', node: '3Gi', trivy: '2Gi', jdk: '2Gi', python: '2Gi']
         List containers = names.collect { String name ->
             Map environment = [
                 HOME: '/home/jenkins/agent',
