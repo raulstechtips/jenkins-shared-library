@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+### Changed
+
+### Fixed
+
+## [1.2.0] - 2026-12-17
+
+Added SonarQube analysis
+
+### Added
+
 - [DEVSECOPS-250](https://raulstechtips.atlassian.net/browse/DEVSECOPS-250)
   - Resolve an existing SonarQube project with one lookup by GitHub repository URL instead of requiring a project key in each repository.
   - Run SonarQube analysis by default for branch and pull request builds. Set `pipeline-steps.sonarqube: false` to disable it.
@@ -19,8 +29,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Import the validated OpenGrep report in SonarQube instead of sending it to SecObserve. Other scanner reports keep their existing destinations.
 
 - Hotfix: Include images from `project-config.trivy-image-sources` in the existing Trivy image scan, even without a built image or chart, and enable it for the library's `tools.yaml`.
-
-### Fixed
 
 ## [1.1.0] - 2026-12-16
 
@@ -168,6 +176,7 @@ Fixed build caching and minor scanning updates
 - [DEVSECOPS-190](https://raulstechtips.atlassian.net/browse/DEVSECOPS-190)
   - Set the build version in the local chart before direct Helm installation, and render and lint the combined deployment override files in deployment order.
 
-[Unreleased]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.1.0...HEAD
+[Unreleased]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.2.0...HEAD
+[1.2.0]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.1.0...1.2.0
 [1.1.0]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.0.0...1.1.0
 [1.0.0]: https://github.com/raulstechtips/jenkins-shared-library/releases/tag/1.0.0
