@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - [DEVSECOPS-250](https://raulstechtips.atlassian.net/browse/DEVSECOPS-250)
-  - Resolve the SonarQube project from its GitHub binding instead of requiring a project key in each repository.
+  - Resolve an existing SonarQube project with one lookup by GitHub repository URL instead of requiring a project key in each repository.
   - Run SonarQube analysis by default for branch and pull request builds. Set `pipeline-steps.sonarqube: false` to disable it.
 
 ### Changed

@@ -16,6 +16,7 @@ class SonarqubeProjectKeyTest extends BasePipelineTest {
     private static final String SETTINGS = 'v2/dop-translation/dop-settings'
     private static final String IMPORT = 'v2/dop-translation/bound-projects'
     private static final String API = 'https://api.github.com'
+    private static final String DIRECT = 'v2/dop-translation/project-bindings?repositoryUrl=https%3A%2F%2Fgithub.com%2FTeam%2FWidget'
     private Map job = [BRANCH_NAME: 'main']
     private Map cfg = [gitUrl: 'https://github.com/Team/Widget.git', buildKind: 'main',
         'sonar-host-url': 'https://wrong.invalid', 'sonar-credentials-id': 'wrong', 'project-name': 'wrong']
@@ -99,9 +100,37 @@ class SonarqubeProjectKeyTest extends BasePipelineTest {
         [key: 'github-app', alm: 'github', repository: slug, url: API, repositoryUrl: 'https://github.com/' + slug]
     }
 
+    private static Map bindings(List rows) {
+        [page: [pageIndex: 1, total: rows.size()], projectBindings: rows]
+    }
+
+    @Test
+    void usesOneLookupForExistingPrAndMain() {
+        for (String branch in ['PR-7', 'main']) {
+            job.BRANCH_NAME = branch
+            job.CHANGE_ID = branch == 'main' ? null : '7'
+            reply(DIRECT, bindings([[repository: 'team/widget', projectKey: 'legacy:key']]))
+            assertEquals('legacy:key', resolver.call(cfg))
+            assertTrue(replies[DIRECT].isEmpty())
+        }
+        assertEquals([SCAN, SCAN], credentials)
+    }
+
+    @Test
+    void failsClosedOnAmbiguousInvalidOrFailedDirectLookup() {
+        Map row = [repository: 'Team/Widget', projectKey: 'legacy']
+        [[bindings([row, row]), 200], [bindings([row + [repository: 'Other/Widget']]), 200],
+            [bindings([row + [projectKey: '123']]), 200], [bindings([]) + [page: [pageIndex: 1, total: 1]], 200],
+            [[:], 403], [[:], 404], [[:], 500]].each { body, status ->
+            reply(DIRECT, body, status)
+            assertThrows(RuntimeException) { resolver.call(cfg) }
+        }
+        assertFalse(credentials.contains(PROVISION))
+    }
+
     @Test
     void findsExactBindingAcrossPagesAndIgnoresOtherOwnersAndUnboundProjects() {
-        job.putAll(BRANCH_NAME: 'PR-7', CHANGE_ID: '7')
+        reply(DIRECT, bindings([]))
         cfg.gitUrl = 'git@github.com:Team/Widget.git'
         List keys = (1..100).collect { 'other' + it }
         reply(SEARCH, page(keys, 101))
@@ -113,17 +142,18 @@ class SonarqubeProjectKeyTest extends BasePipelineTest {
         reply(bindingPath('custom:key'), github('team/WIDGET'))
 
         assertEquals('custom:key', resolver.call(cfg))
-        assertEquals([SCAN], credentials)
+        assertEquals([SCAN, SCAN], credentials)
     }
 
     @Test
     void reusesExistingProjectOnMainWithoutProvisioning() {
         cfg.gitUrl = 'ssh://git@github.com/Team/Widget'
+        reply(DIRECT, bindings([]))
         reply(SEARCH, page(['legacy']))
         reply(bindingPath('legacy'), github('Team/Widget'))
 
         assertEquals('legacy', resolver.call(cfg))
-        assertEquals([SCAN], credentials)
+        assertEquals([SCAN, SCAN], credentials)
     }
 
     @Test
@@ -132,6 +162,7 @@ class SonarqubeProjectKeyTest extends BasePipelineTest {
             [[:], 500], ['{', 200], [github('team/widget') + [url: 'https://enterprise.invalid'], 200],
             [github('team/widget') + [repositoryUrl: 'https://github.com/wrong/widget'], 200],
             [[alm: 'github', key: 'gh'], 200]].each { body, status ->
+            reply(DIRECT, bindings([]))
             reply(SEARCH, page(['first', 'second']))
             reply(bindingPath('first'), github('team/widget'))
             reply(bindingPath('second'), body, status)
@@ -158,7 +189,7 @@ class SonarqubeProjectKeyTest extends BasePipelineTest {
             [TAG_NAME: 'main'], [BRANCH_NAME: null], [buildKind: 'release'], [buildKind: null]].each { metadata ->
             job.clear()
             job.putAll([BRANCH_NAME: 'main'] + metadata)
-            reply(SEARCH, page([]))
+            reply(DIRECT, bindings([]))
             def failure = assertThrows(IllegalStateException) { resolver.call(cfg + metadata) }
             assertTrue(failure.message.contains('no visible binding'))
         }
@@ -169,6 +200,7 @@ class SonarqubeProjectKeyTest extends BasePipelineTest {
     void rejectsIncompleteDuplicateOrUnsafeInventoryBeforeProvisioning() {
         [page(['a'], 2), page(['a', 'a']), page(['a'], 1, 2), page(['${bad}']), page(['123']),
             page([]) + [errors: []], page([]) + [paging: null]].each { result ->
+            reply(DIRECT, bindings([]))
             reply(SEARCH, result)
             assertThrows(RuntimeException) { resolver.call(cfg) }
         }
@@ -179,6 +211,7 @@ class SonarqubeProjectKeyTest extends BasePipelineTest {
     void rejectsHiddenOrChangedProjectsEvenWhenTotalsMatch() {
         [[page(['hidden']), 200], [page(['known', 'hidden']), 200], [page(['known'], 2), 200],
             [[:], 403]].each { body, status ->
+            reply(DIRECT, bindings([]))
             reply(SEARCH, page(['known']))
             reply(bindingPath('known'), github('different/Widget'))
             reply(GLOBAL, body, status)
@@ -191,6 +224,7 @@ class SonarqubeProjectKeyTest extends BasePipelineTest {
     void rejectsAmbiguousIncompleteOrEnterpriseSettingsBeforeWriting() {
         Map setting = [type: 'github', id: 'gh', url: API]
         [[setting, setting + [id: 'gh2']], [setting + [url: 'https://wrong.invalid']], [setting]].each { settings ->
+            reply(DIRECT, bindings([]))
             reply(SEARCH, page([]))
             reply(GLOBAL, page([]))
             int total = settings == [setting] ? 2 : settings.size()
@@ -201,6 +235,7 @@ class SonarqubeProjectKeyTest extends BasePipelineTest {
     }
 
     private void importReplies(int status) {
+        reply(DIRECT, bindings([]))
         reply(SEARCH, page([]))
         reply(GLOBAL, page([]))
         reply(SETTINGS, [page: [pageIndex: 1, pageSize: 1, total: 1],
@@ -217,7 +252,7 @@ class SonarqubeProjectKeyTest extends BasePipelineTest {
         assertEquals('github:team:widget', resolver.call(cfg))
         assertEquals([[projectKey: 'github:team:widget', projectName: 'Team/Widget',
             devOpsPlatformSettingId: 'setting-id', repositoryIdentifier: 'Team/Widget', monorepo: false]], writes)
-        assertEquals([SCAN, PROVISION, SCAN], credentials)
+        assertEquals([SCAN, SCAN, PROVISION, SCAN], credentials)
     }
 
     @Test

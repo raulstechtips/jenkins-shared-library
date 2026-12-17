@@ -24,8 +24,10 @@ String call(Map cfg) {
     }
     String repo = repository(cfg.gitUrl)
     return container('tools') {
-        Set visible = []
-        String existing = lookup(repo, visible)
+        String existing = withCredentials([string(credentialsId: 'jenkins-sonarqube', variable: 'SONAR_API_TOKEN')]) {
+            String url = URLEncoder.encode('https://github.com/' + repo, 'UTF-8')
+            directMatch(request('v2/dop-translation/project-bindings?repositoryUrl=' + url), repo)
+        }
         if (existing) {
             return existing
         }
@@ -34,6 +36,12 @@ String call(Map cfg) {
             error("SonarQube: no visible binding for ${repo}. Check Browse permission or import on trusted main.")
         }
 
+        // An empty Browse-filtered result is not proof that a project can be created.
+        Set visible = []
+        existing = lookup(repo, visible)
+        if (existing) {
+            return existing
+        }
         String key = 'github:' + repo.toLowerCase(Locale.ROOT).replace('/', ':')
         withCredentials([string(credentialsId: 'jenkins-sonarqube-provision', variable: 'SONAR_API_TOKEN')]) {
             Set global = projects('projects/search')
@@ -60,6 +68,26 @@ String call(Map cfg) {
         }
         return imported
     }
+}
+
+@NonCPS
+private String directMatch(Map result, String repo) {
+    def page = result.page
+    def rows = result.projectBindings
+    if (!(page instanceof Map) || page.pageIndex != 1 || !(page.total instanceof Integer) ||
+        page.total < 0 || !(rows instanceof List) || page.total != rows.size() || page.total > 1) {
+        throw new IllegalStateException('SonarQube: ambiguous or incomplete binding search')
+    }
+    if (rows.isEmpty()) {
+        return null
+    }
+    def row = rows[0]
+    if (!(row instanceof Map) || !repo.equalsIgnoreCase(row.repository as String) ||
+        !(row.projectKey instanceof String) || row.projectKey.length() > 400 ||
+        !(row.projectKey ==~ /[A-Za-z0-9_.:-]+/) || row.projectKey ==~ /[0-9]+/) {
+        throw new IllegalStateException('SonarQube: invalid repository binding')
+    }
+    return row.projectKey
 }
 
 private String lookup(String repo, Set visible) {
