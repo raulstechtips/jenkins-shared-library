@@ -107,6 +107,12 @@ class LoadProjectConfigTest extends BasePipelineTest {
     @Test void emptyFileProducesClearError() { assertTrue(rejected('empty').contains('root')) }
     @Test void yamlNullProducesClearError() { assertTrue(rejected('null-values').contains('null')) }
     @Test void quotedTrueProducesClearTypeError() { assertTrue(rejected('quoted-true').contains('boolean')) }
+    @Test void quotedSonarqubeFalseIsRejectedAsAString() {
+        yamlText = 'project-config:\n  project-name: demo\n  pipeline-steps:\n    sonarqube: "false"\n'
+        def ex = assertThrows(IllegalStateException) { loader.call(type: 'cluster') }
+        assertTrue(ex.message.contains('project-config.pipeline-steps.sonarqube'))
+        assertTrue(ex.message.contains('boolean'))
+    }
     @Test void malformedYamlProducesSingleParseError() {
         yamlText = 'project-config: ['
         def ex = assertThrows(IllegalStateException) { loader.call(type: 'cluster') }

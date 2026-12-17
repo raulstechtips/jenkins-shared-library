@@ -122,7 +122,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
             record('computeVersion', cfg)
             cfg.releaseVersion ?: '1.2.1-main-0067101-13'
         })
-        ['trivySecretScan', 'opengrepScan',
+        ['trivySecretScan', 'opengrepScan', 'sonarqubeScan',
             'helmTest', 'trivyChartScan', 'argoDeploy', 'updateChartVersion',
             'helmInstall', 'helmCleanInstall'].each { String name ->
             helper.registerAllowedMethod(name, [Map], { Map cfg -> record(name, cfg) })
@@ -171,10 +171,10 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
         runPipeline()
 
         assertEquals(['Checkout', 'Render', 'Trivy secret scan', 'Helm test',
-            'Package and upload chart', 'Opengrep scan', 'Trivy image scan', 'Trivy chart scan',
+            'Package and upload chart', 'Opengrep scan', 'SonarQube scan', 'Trivy image scan', 'Trivy chart scan',
             'SecObserve security gate', 'Update chart version', 'Argo deploy'], leafStages())
         assertEquals(['computeVersion', 'renderChart', 'upstreamImages', 'trivySecretScan',
-            'helmTest', 'helmPackageUpload', 'opengrepScan', 'trivyImageScan',
+            'helmTest', 'helmPackageUpload', 'opengrepScan', 'sonarqubeScan', 'trivyImageScan',
             'trivyChartScan', 'secobserveGate', 'updateChartVersion', 'argoDeploy'], calls*.name)
         assertEquals(4, callNamed('secobserveGate').reportCount)
         assertEquals('1.2.1-main-0067101-13', callNamed('updateChartVersion').version)
@@ -188,7 +188,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
             'dev/raulstechtips/jenkins/tools.yaml', 'pipeline', 'checkout'], events)
         assertTrue(helper.callStack.any { it.methodName == 'echo' &&
             it.args[0].toString() == 'Steps for this build (main): render, trivy-secret-scan, helm-test, ' +
-                'helm-package-upload, opengrep-scan, trivy-chart-scan, argo-deploy' })
+                'helm-package-upload, opengrep-scan, sonarqube, trivy-chart-scan, argo-deploy' })
         assertAgentStructure()
         assertFalse(agentEntries().any { it.contains('builder') || it.contains('deployer') })
         assertArchive()
@@ -251,8 +251,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
     void mainWithChartUpdatesChartVersionWithoutAnyFlag() {
         configText = 'project-config:\n  project-name: demo\n'
         runPipeline()
-        // trivy-secret-scan is the only flag that is on by default.
-        assertEquals(['computeVersion', 'renderChart', 'trivySecretScan', 'secobserveGate', 'updateChartVersion'],
+        assertEquals(['computeVersion', 'renderChart', 'trivySecretScan', 'sonarqubeScan', 'secobserveGate', 'updateChartVersion'],
             calls*.name)
         assertJobStatusSuccess()
     }
@@ -262,7 +261,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
         configText = 'project-config:\n  project-name: demo\n'
         chartPresent = false
         runPipeline()
-        assertEquals(['computeVersion', 'trivySecretScan', 'secobserveGate'], calls*.name)
+        assertEquals(['computeVersion', 'trivySecretScan', 'sonarqubeScan', 'secobserveGate'], calls*.name)
         assertJobStatusSuccess()
     }
 
@@ -284,7 +283,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
 
         assertEquals(['Checkout', 'Render', 'Trivy secret scan', 'Helm test', 'Unit test',
             'Prepare image context', 'Build image', 'Package and upload chart', 'Opengrep scan',
-            'Trivy image scan', 'Trivy chart scan', 'SecObserve security gate'], leafStages())
+            'SonarQube scan', 'Trivy image scan', 'Trivy chart scan', 'SecObserve security gate'], leafStages())
         assertEquals(digest, observedConfig.digest)
         assertNull(callNamed('helmPackageUpload').argument)
         assertEquals('ghcr.io/raulstechtips/jenkins-controller:' + observedConfig.version + '@' + digest,
@@ -452,6 +451,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
         runPipeline()
         assertTrue(leafStages().contains('Render'))
         assertFalse(calls*.name.contains('argoDeploy'))
+        assertEquals('SonarQube scan', callNamed('sonarqubeScan')?.stage)
         assertFalse(calls*.name.contains('updateChartVersion'))
         assertJobStatusSuccess()
     }
@@ -554,7 +554,8 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
 
     @Test
     void disabledFlagsAndAbsentChartSkipAllOptionalStagesAndAgents() {
-        configText = 'project-config:\n  project-name: demo\n  pipeline-steps:\n    trivy-secret-scan: false\n'
+        configText = 'project-config:\n  project-name: demo\n  pipeline-steps:\n' +
+            '    trivy-secret-scan: false\n    sonarqube: false\n'
         chartPresent = false
         featureBranch()
         runPipeline()
@@ -571,7 +572,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
         assertAgentStructure()
         assertEquals(['Checkout', 'Render', 'Trivy secret scan', 'Helm test', 'Unit test',
             'Prepare image context', 'Build image', 'Package and upload chart', 'Opengrep scan',
-            'Trivy image scan', 'Trivy chart scan', 'Helm clean install', 'Helm install',
+            'SonarQube scan', 'Trivy image scan', 'Trivy chart scan', 'Helm clean install', 'Helm install',
             'SecObserve security gate', 'Update chart version', 'Release', 'Argo deploy'],
             declaration.stages['Pipeline'].stages.keySet() as List)
         assertNotNull(declaration.stages['Pipeline'].post.always)
@@ -732,7 +733,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
         assertEquals('merge', agent.yamlMergeStrategy)
         assertNull(agent.defaultContainer)
         Map pod = new Yaml().load(agent.yaml)
-        assertEquals(['tools', 'helm', 'kubeconform', 'trivy'], pod.spec.containers*.name)
+        assertEquals(['tools', 'helm', 'kubeconform', 'trivy', 'sonarqube'], pod.spec.containers*.name)
         assertEquals('jenkins-builds', pipeline.stages['Build image'].agent.kubernetes.namespace)
         assertNull(pipeline.stages['Helm install'].agent.kubernetes.namespace)
         ['Build image': 'builder', 'Helm install': 'deployer', 'Helm clean install': 'deployer'].each {

@@ -13,6 +13,7 @@ class PipelineSteps implements Serializable {
         'trivy-secret-scan': Collections.unmodifiableMap([flag: 'trivy-secret-scan']),
         'trivy-scan': Collections.unmodifiableMap([flag: 'trivy-scan']),
         'opengrep-scan': Collections.unmodifiableMap([flag: 'opengrep-scan']),
+        'sonarqube': Collections.unmodifiableMap([flag: 'sonarqube']),
         'build': Collections.unmodifiableMap([flag: 'build']),
         'unit-test': Collections.unmodifiableMap([flag: 'unit-test']),
         'helm-test': Collections.unmodifiableMap([flag: 'helm-test']),

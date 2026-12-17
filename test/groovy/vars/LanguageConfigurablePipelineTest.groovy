@@ -41,7 +41,20 @@ class LanguageConfigurablePipelineTest extends LanguagePipelineTestSupport {
         assertEquals(['custom', 'custom'],
             calls.findAll { it.name in ['runBuildCommand', 'runTestCommand'] }*.argument)
         assertEquals('skip/**', stashes[0].excludes)
-        assertEquals(['tools', 'trivy', 'node'], pod().spec.containers*.name)
+        assertEquals(['tools', 'trivy', 'sonarqube', 'node'], pod().spec.containers*.name)
+        assertJobStatusSuccess()
+    }
+
+    @Test
+    void sonarqubeOptOutSkipsTheStageAndContainerButKeepsSecretScan() {
+        configText = 'project-config:\n  project-name: demo\n  pipeline-steps:\n    sonarqube: false\n'
+        loadScript('vars/languageConfigurablePipeline.groovy')
+            .call(type: 'java', container: 'jdk', imageContextExcludes: '.git/**')
+
+        assertFalse(leafStages().contains('SonarQube scan'))
+        assertNull(callNamed('sonarqubeScan'))
+        assertFalse(pod().spec.containers*.name.contains('sonarqube'))
+        assertNotNull(callNamed('trivySecretScan'))
         assertJobStatusSuccess()
     }
 

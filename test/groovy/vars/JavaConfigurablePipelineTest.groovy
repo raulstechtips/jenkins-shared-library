@@ -134,7 +134,7 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
         helper.registerAllowedMethod('scmRevision', [], { ->
             [head: 'a1b2c3dabcdef', base: '9f8e7d6abcdef']
         })
-        ['trivySecretScan', 'opengrepScan',
+        ['trivySecretScan', 'opengrepScan', 'sonarqubeScan',
             'helmTest', 'trivyChartScan', 'argoDeploy', 'updateChartVersion',
             'helmInstall', 'helmCleanInstall'].each { String name ->
             helper.registerAllowedMethod(name, [Map], { Map cfg -> record(name, cfg) })
@@ -183,9 +183,9 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
         runPipeline()
 
         assertEquals(['Checkout', 'Trivy secret scan', 'Build', 'Unit test', 'Opengrep scan',
-            'SecObserve security gate'], leafStages())
+            'SonarQube scan', 'SecObserve security gate'], leafStages())
         assertEquals(['computeVersion', 'trivySecretScan', 'runBuildCommand', 'runTestCommand',
-            'opengrepScan', 'secobserveGate'], calls*.name)
+            'opengrepScan', 'sonarqubeScan', 'secobserveGate'], calls*.name)
         assertEquals(2, callNamed('secobserveGate').reportCount)
         assertEquals('java', observedConfig.type)
         assertEquals('jenkins-shared-library', observedConfig['project-name'])
@@ -200,7 +200,7 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
         assertEquals(['project-pipeline-config.yaml', 'charts/Chart.yaml',
             'dev/raulstechtips/jenkins/tools.yaml', 'pipeline', 'checkout'], events)
         assertTrue(helper.callStack.any { it.methodName == 'echo' &&
-            it.args[0].toString() == 'Steps for this build (main): trivy-secret-scan, build, unit-test, opengrep-scan' })
+            it.args[0].toString() == 'Steps for this build (main): trivy-secret-scan, build, unit-test, opengrep-scan, sonarqube' })
         assertAgentStructure()
         assertFalse(agentEntries().any { it.contains('builder') || it.contains('deployer') })
         assertArchive()
@@ -353,7 +353,8 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
 
     @Test
     void disabledFlagsAndAbsentChartSkipOptionalStagesAndAgents() {
-        configText = 'project-config:\n  project-name: demo\n  pipeline-steps:\n    trivy-secret-scan: false\n'
+        configText = 'project-config:\n  project-name: demo\n  pipeline-steps:\n' +
+            '    trivy-secret-scan: false\n    sonarqube: false\n'
         runPipeline()
         assertEquals(['Checkout'], leafStages())
         assertEquals(['computeVersion'], calls*.name)
@@ -365,7 +366,7 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
     void scanFlagsAreIndependentAndDoNotDisableBuildOrUnitTest() {
         configText = configText.replace('trivy-scan: true', 'trivy-scan: false')
         runPipeline()
-        assertEquals(['Checkout', 'Trivy secret scan', 'Build', 'Unit test', 'Opengrep scan', 'SecObserve security gate'],
+        assertEquals(['Checkout', 'Trivy secret scan', 'Build', 'Unit test', 'Opengrep scan', 'SonarQube scan', 'SecObserve security gate'],
             leafStages())
         assertEquals(['trivySecretScan'], calls*.name.findAll { it.startsWith('trivy') })
     }
@@ -375,7 +376,7 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
         configText = configText.replace('opengrep-scan: true', 'opengrep-scan: false')
             .replace('build: true', 'build: false')
         runPipeline()
-        assertEquals(['Checkout', 'Trivy secret scan', 'Unit test', 'SecObserve security gate'], leafStages())
+        assertEquals(['Checkout', 'Trivy secret scan', 'Unit test', 'SonarQube scan', 'SecObserve security gate'], leafStages())
         assertFalse(calls*.name.contains('runBuildCommand'))
     }
 
@@ -386,7 +387,7 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
         runPipeline()
         assertEquals(['Checkout', 'Render', 'Trivy secret scan', 'Build', 'Unit test',
             'Helm test', 'Prepare image context', 'Build image', 'Package and upload chart',
-            'Opengrep scan', 'Trivy image scan', 'Trivy chart scan', 'Helm clean install',
+            'Opengrep scan', 'SonarQube scan', 'Trivy image scan', 'Trivy chart scan', 'Helm clean install',
             'SecObserve security gate'], leafStages())
         assertEquals(digest, observedConfig.digest)
         assertNull(callNamed('helmPackageUpload').argument)
@@ -496,7 +497,7 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
         def pipeline = declaration.stages['Pipeline']
         assertEquals(['Checkout', 'Render', 'Trivy secret scan', 'Build', 'Unit test', 'Helm test',
             'Prepare image context', 'Build image', 'Package and upload chart', 'Opengrep scan',
-            'Trivy image scan', 'Trivy chart scan', 'Helm clean install', 'Helm install',
+            'SonarQube scan', 'Trivy image scan', 'Trivy chart scan', 'Helm clean install', 'Helm install',
             'SecObserve security gate', 'Update chart version', 'Release', 'Argo deploy'],
             pipeline.stages.keySet() as List)
         assertEquals(['trivySecretScan'], calls.findAll { it.stage == 'Trivy secret scan' }*.name)
@@ -656,7 +657,7 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
         assertEquals('merge', agent.yamlMergeStrategy)
         assertNull(agent.defaultContainer)
         Map pod = new Yaml().load(agent.yaml)
-        assertEquals(['tools', 'trivy', 'jdk'], pod.spec.containers*.name)
+        assertEquals(['tools', 'trivy', 'sonarqube', 'jdk'], pod.spec.containers*.name)
         assertEquals('jenkins-builds', pipeline.stages['Build image'].agent.kubernetes.namespace)
         assertNull(pipeline.stages['Helm install'].agent.kubernetes.namespace)
         ['Build image': 'builder-medium', 'Helm install': 'deployer', 'Helm clean install': 'deployer'].each {

@@ -1,4 +1,5 @@
 import com.cloudbees.groovy.cps.NonCPS
+import dev.raulstechtips.jenkins.helpers.PipelineSteps
 import dev.raulstechtips.jenkins.helpers.ShellQuote
 import groovy.json.JsonSlurperClassic
 
@@ -11,33 +12,85 @@ import groovy.json.JsonSlurperClassic
  * fetches the rules repo at the pinned commit. In the shell container it scans the repo, excluding
  * charts and .pipeline, into .pipeline/reports/opengrep.sarif. The scan runs with HOME set to
  * .pipeline/home, because the binary unpacks itself into $HOME/.cache and the shell image has no
- * writable home for the agent user. It registers native SARIF for SecObserve.
+ * writable home for the agent user. It marks validated SARIF as available to SonarQube.
+ * Same-repository PRs with SonarQube enabled scan their exact head in an isolated checkout.
  * Strict mode fails on scanner errors, not findings.
  *
- * @param cfg the loaded config with securityReports initialized by the pipeline
+ * @param cfg the loaded pipeline config
  * @throws error (fails the build) when a resource is malformed, the download or checksum fails, the
  *     scan fails
  */
 def call(Map cfg) {
+    cfg.remove('opengrepSarif')
     Map rules = readYaml(text: libraryResource('dev/raulstechtips/jenkins/opengrep-rules.yaml'))
     Map tools = readYaml(text: libraryResource('dev/raulstechtips/jenkins/tools.yaml'))
     Map pins = validate(rules, tools)
 
+    String source = null
+    try {
+        if (env.CHANGE_ID && !env.CHANGE_FORK && PipelineSteps.shouldRun(cfg, 'sonarqube')) {
+            String head = scmRevision().head
+            if (!matches(head, '[0-9a-f]{40}')) {
+                error('opengrep: missing or invalid PR head commit')
+            }
+            container('tools') {
+                // Use the shared volume, not a container-local /tmp. Fetch only from the existing
+                // checkout so no remote or credentials need to be copied into this repository.
+                source = sh(returnStdout: true, script: 'set -eu\n' +
+                    'mkdir -p .pipeline\n' +
+                    'mktemp -d .pipeline/opengrep-source.XXXXXXXX\n').trim()
+                String quotedSource = ShellQuote.quote(source)
+                sh('set -eu\n' +
+                    'export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null\n' +
+                    'git init -q ' + quotedSource + '\n' +
+                    'git -C ' + quotedSource + ' fetch --quiet --no-tags --no-recurse-submodules "$PWD" ' +
+                    ShellQuote.quote(head) + '\n' +
+                    'git -C ' + quotedSource + ' -c core.hooksPath=/dev/null checkout --quiet --detach ' +
+                    ShellQuote.quote(head) + '\n')
+            }
+        }
+
+        List folders
+        if (source) {
+            dir(source) {
+                folders = detectFolders((Map) rules.get('languages'))
+            }
+        } else {
+            folders = detectFolders((Map) rules.get('languages'))
+        }
+        if (folders.isEmpty()) {
+            echo 'opengrep: no supported language found, skipping scan'
+            return
+        }
+
+        runScan(pins, folders, source)
+        validateReport(readFile('.pipeline/reports/opengrep.sarif'))
+    } finally {
+        if (source) {
+            container('tools') {
+                sh('rm -rf -- ' + ShellQuote.quote(source))
+            }
+        }
+    }
+    cfg.opengrepSarif = true
+}
+
+private List detectFolders(Map languages) {
     List folders = []
-    Map languages = (Map) rules.get('languages')
     for (Object folder : languages.keySet()) {
-        if (detected(folder.toString(), (List) languages.get(folder))) {
+        if (detected((List) languages.get(folder))) {
             folders.add(folder.toString())
         }
     }
-    if (folders.isEmpty()) {
-        echo 'opengrep: no supported language found, skipping scan'
-        return
-    }
+    return folders
+}
+
+private void runScan(Map pins, List folders, String source) {
     echo "opengrep: scanning rule folders ${folders.join(', ')}".toString()
 
     String dir = '.pipeline/opengrep-rules'
     String bin = '.pipeline/bin/opengrep'
+    String report = '.pipeline/reports/opengrep.sarif'
     container('tools') {
         sh('set -eu\n' +
             'mkdir -p .pipeline/bin .pipeline/reports\n' +
@@ -50,21 +103,22 @@ def call(Map cfg) {
             'git -C ' + ShellQuote.quote(dir) + ' checkout FETCH_HEAD\n')
     }
 
+    String prefix = source ? '"$workspace"/' : ''
     String configs = ''
     for (String folder : folders) {
-        configs += ' --config ' + ShellQuote.quote(dir + '/' + folder)
+        configs += ' --config ' + prefix + ShellQuote.quote(dir + '/' + folder)
     }
     container('shell') {
         sh('set -eu\n' +
+            'rm -f -- ' + report + '\n' +
             'mkdir -p .pipeline/home\n' +
-            'HOME="$PWD/.pipeline/home" ' + ShellQuote.quote(bin) + ' scan' + configs +
-            ' --strict --no-error --sarif --output .pipeline/reports/opengrep.sarif' +
+            (source ? 'workspace="$PWD"\ncd ' + ShellQuote.quote(source) + '\n' : '') +
+            'HOME="' + (source ? '$workspace' : '$PWD') + '/.pipeline/home" ' +
+            prefix + ShellQuote.quote(bin) + ' scan' + configs +
+            ' --strict --no-error --sarif --output ' + prefix + report +
             ' --exclude charts --exclude .pipeline .\n' +
-            'test -s .pipeline/reports/opengrep.sarif\n')
+            'test -s ' + prefix + report + '\n')
     }
-
-    validateReport(readFile('.pipeline/reports/opengrep.sarif'))
-    cfg.securityReports.add([path: '.pipeline/reports/opengrep.sarif', service: 'opengrep:source'])
 }
 
 @NonCPS
@@ -87,7 +141,7 @@ private void validateReport(String text) {
     }
 }
 
-private boolean detected(String folder, List globs) {
+private boolean detected(List globs) {
     for (Object glob : globs) {
         def found = findFiles(glob: glob.toString(), excludes: '.git/**,.pipeline/**,charts/**/templates/**')
         if (found != null && found.length > 0) {

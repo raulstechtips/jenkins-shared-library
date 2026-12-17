@@ -89,7 +89,7 @@ abstract class LanguagePipelineTestSupport extends DeclarativePipelineTest {
             record('computeVersion', cfg)
             '0.1.0-main-0067101-13'
         })
-        ['renderChart', 'trivySecretScan', 'opengrepScan',
+        ['renderChart', 'trivySecretScan', 'opengrepScan', 'sonarqubeScan',
             'helmTest', 'trivyChartScan', 'argoDeploy', 'updateChartVersion',
             'helmPackageUpload', 'helmInstall', 'helmCleanInstall'].each { String name ->
             helper.registerAllowedMethod(name, [Map], { Map cfg -> record(name, cfg) })

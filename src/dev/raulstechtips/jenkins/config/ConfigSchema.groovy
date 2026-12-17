@@ -27,8 +27,9 @@ class ConfigSchema implements Serializable {
             'helm-clean-install', 'argo-deploy'].each { String flag ->
             flags[flag] = [type: 'boolean', defaultValue: false]
         }
-        // The only flag that is on by default, so repos that do not set it keep the secret scan.
-        flags['trivy-secret-scan'] = [type: 'boolean', defaultValue: true]
+        ['trivy-secret-scan', 'sonarqube'].each { String flag ->
+            flags[flag] = [type: 'boolean', defaultValue: true]
+        }
         if (type in ['java', 'python', 'node']) {
             flags.build = [type: 'boolean', defaultValue: false]
         }

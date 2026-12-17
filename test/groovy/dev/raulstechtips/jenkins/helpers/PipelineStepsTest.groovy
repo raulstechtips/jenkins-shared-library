@@ -141,7 +141,7 @@ class PipelineStepsTest {
                 }
             }
         }
-        assertEquals(OLD_CONDITIONS.keySet(), PipelineSteps.RULES.keySet())
+        assertEquals(OLD_CONDITIONS.keySet() + ['sonarqube'], PipelineSteps.RULES.keySet())
         return tests
     }
 
@@ -193,6 +193,19 @@ class PipelineStepsTest {
         assertEquals([], PipelineSteps.plan(cfg, []))
         cfg.skipAll = true
         assertEquals([], PipelineSteps.plan(cfg, steps))
+    }
+
+    @Test
+    void sonarqubeHonorsItsOwnFlagAndSkipAllAcrossBuildKinds() {
+        ['branch', 'main', 'pr', 'release'].each { String kind ->
+            Map cfg = [buildKind: kind, 'pipeline-steps': [sonarqube: true]]
+            assertTrue(PipelineSteps.shouldRun(cfg, 'sonarqube'), kind)
+            cfg.skipAll = true
+            assertFalse(PipelineSteps.shouldRun(cfg, 'sonarqube'), kind)
+            cfg.skipAll = false
+            cfg['pipeline-steps'].sonarqube = false
+            assertFalse(PipelineSteps.shouldRun(cfg, 'sonarqube'), kind)
+        }
     }
 
     @Test

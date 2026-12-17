@@ -357,7 +357,7 @@ Argo CD Applications with automatic sync deploy the new version at once. For pro
 
 ## 4. Flags and branch rules
 
-Put the flags under `pipeline-steps`. Every flag is `false` by default, except `trivy-secret-scan`, which is `true`.
+Put the flags under `pipeline-steps`. `trivy-secret-scan` and `sonarqube` default to `true`. The other flags default to `false`.
 
 | Flag | Vars that run | Pipelines | Branch rule |
 | --- | --- | --- | --- |
@@ -365,7 +365,8 @@ Put the flags under `pipeline-steps`. Every flag is `false` by default, except `
 | `helm-test` | `helmTest`, which runs `helmDependencyBuild`, `helmLint`, `helmUnitTest` and `kubeconformCheck` | all | all |
 | `trivy-secret-scan` | `trivySecretScan`, early. **`true` by default.** Set it to `false` for a repo that you do not own, where test fixtures contain keys. | all | all |
 | `trivy-scan` | `trivyImageScan` and `trivyChartScan` after publication | all | all |
-| `opengrep-scan` | `opengrepScan` after publication | all | all |
+| `opengrep-scan` | Run OpenGrep once. The following SonarQube stage imports its validated SARIF report. | all | all |
+| `sonarqube` | Submit analysis to production SonarQube. Set to `false` to skip it. This is independent of OpenGrep. | all | branch and PR builds |
 | `build` | `runBuildCommand` | java, python, node | all |
 | `unit-test` | `runTestCommand` | all | all |
 | `build-docker-image` | `buildDockerImage` | all | all |
@@ -373,6 +374,25 @@ Put the flags under `pipeline-steps`. Every flag is `false` by default, except `
 | `helm-install` | `helmInstall` | all | Never on `main`. Never in a release run. Skipped when `helm-clean-install` is also true. |
 | `helm-clean-install` | `helmCleanInstall` | all | Never on `main`. Never in a release run. |
 | `argo-deploy` | `argoDeploy` | all | Only on `main` builds and in release runs. A PR build never deploys. |
+
+SonarQube uses the GitHub repository from the Jenkins checkout to find the bound
+project. No `sonar-project.properties` file is required. Fork PRs skip before
+Jenkins binds any Sonar credential. The scanner submits the PR head or
+branch to `https://sonar.prod.raulstechtips.dev`; Jenkins does not wait for the
+quality gate. Check the Sonar result in GitHub. Analyze the target branch before
+using its PR results to make merge decisions.
+
+Use the existing `jenkins-sonarqube` Secret Text credential for lookup and
+analysis. Store a Sonar User Token issued by a non-admin Jenkins account with
+Browse and Execute Analysis on the projects it scans, including private projects.
+If there is no visible binding, branch and PR builds stop without creating one.
+
+For automatic import on trusted `main` builds only, scope
+`jenkins-sonarqube-provision` to trusted jobs. Never expose it as a global
+credential available to PR Jenkinsfiles. The provisioning identity needs
+Administer System to verify the complete inventory, Create Projects, and GitHub
+authorization configured in Sonar. If that credential cannot be isolated, leave
+it unset and import new repositories in Sonar instead.
 
 Image builds cache Kaniko `RUN` and `COPY` layers in the selected publish registry.
 When `publish-targets` contains `ghcr`, the cache uses GHCR, including when Harbor is
@@ -550,7 +570,9 @@ the reports, then read the current branch's gate. It never resets an existing pr
 Branch records and PR records are separate, so a PR import cannot replace main's findings.
 The stage reads the branch gate rather than the product's default-branch result.
 Records are named `branch:<BRANCH_NAME>` or `pr:<CHANGE_ID>`.
-Image reports use CycloneDX; OpenGrep and chart configuration reports use SARIF.
+Image reports use CycloneDX; chart configuration reports use SARIF. The gate does not
+upload OpenGrep reports. If SonarQube is disabled, OpenGrep still runs when enabled,
+but its report is not sent to either dashboard.
 Each report source has a stable service name and upload filename so a later import can
 resolve findings from the previous scan without replacing another source's findings.
 
