@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+### Fixed
+
+## [1.2.1] - 2026-12-18
+
+Minor fixes
+
+### Changed
+
 - [DEVSECOPS-220](https://raulstechtips.atlassian.net/browse/DEVSECOPS-220)
   - Replace Infisical release sync mode `all` with `auto`. Each scheduled run creates at most one release branch. Manual `next` runs remain available between scheduled runs.
 
@@ -184,7 +192,8 @@ Fixed build caching and minor scanning updates
 - [DEVSECOPS-190](https://raulstechtips.atlassian.net/browse/DEVSECOPS-190)
   - Set the build version in the local chart before direct Helm installation, and render and lint the combined deployment override files in deployment order.
 
-[Unreleased]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.2.0...HEAD
+[Unreleased]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.2.1...HEAD
+[1.2.1]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.2.0...1.2.1
 [1.2.0]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.1.0...1.2.0
 [1.1.0]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.0.0...1.1.0
 [1.0.0]: https://github.com/raulstechtips/jenkins-shared-library/releases/tag/1.0.0
