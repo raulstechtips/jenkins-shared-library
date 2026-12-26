@@ -13,7 +13,7 @@ class PodSpecBuilder implements Serializable {
      *
      * The pod always has a tools container. It adds helm when the repo has a chart, kubeconform
      * when helm-test is true, trivy when trivy-scan or trivy-secret-scan is true, sonarqube when
-     * enabled, and jdk, python or node for the pipeline
+     * enabled, and jdk, python, node or renovate for the pipeline
      * of that type. Each container runs sleep infinity as user 1000 with the same HOME and cache
      * paths, and trivy also gets the Trivy database mirrors. The service account token is not mounted.
      *
@@ -36,11 +36,11 @@ class PodSpecBuilder implements Serializable {
         if (cfg['pipeline-steps'].sonarqube) {
             names.add('sonarqube')
         }
-        Map buildContainers = [java: 'jdk', python: 'python', node: 'node']
+        Map buildContainers = [java: 'jdk', python: 'python', node: 'node', renovate: 'renovate']
         if (buildContainers[cfg.type]) {
             names.add(buildContainers[cfg.type])
         }
-        Map memoryLimits = [sonarqube: '6Gi', node: '3Gi', trivy: '2Gi', jdk: '2Gi', python: '2Gi']
+        Map memoryLimits = [sonarqube: '6Gi', node: '3Gi', renovate: '3Gi', trivy: '2Gi', jdk: '2Gi', python: '2Gi']
         List containers = names.collect { String name ->
             Map environment = [
                 HOME: '/home/jenkins/agent',

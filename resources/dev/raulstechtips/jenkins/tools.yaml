@@ -35,6 +35,10 @@ node:
   image: node:24.22.3-bookworm@sha256:9d266751ca3d7fdbe651c878ffd5ad0a42fed49a18c283509267c97f025b7496
   version: 24.22.3-bookworm
   digest: sha256:9d266751ca3d7fdbe651c878ffd5ad0a42fed49a18c283509267c97f025b7496
+renovate:
+  image: renovate/renovate:45.49.6@sha256:912af70bc66d1204339576df0100dede11b13dad290f748544c4f2afd23697b6
+  version: 45.49.6
+  digest: sha256:912af70bc66d1204339576df0100dede11b13dad290f748544c4f2afd23697b6
 shell:
   image: debian:stable-slim@sha256:a717a33469731894e77e912ea7d714e27c2dc38ee6554fd1a3102e92999cfc66
   version: stable-slim

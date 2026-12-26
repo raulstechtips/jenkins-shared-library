@@ -9,7 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- [DEVSECOPS-31](https://raulstechtips.atlassian.net/browse/DEVSECOPS-31)
+  - Write one `Dependency updates` block in the `CHANGELOG.md` of each Renovate PR. The block starts from `main` on every run, so it has no duplicates and no conflicts.
+  - Add `renovatePipeline()`, which opens dependency update PRs with Renovate. It has no timer and makes a dry run by default.
+
 ### Changed
+
+- [DEVSECOPS-31](https://raulstechtips.atlassian.net/browse/DEVSECOPS-31)
+  - Accept `renovate/<text>` branches. Their build version is `X.(Y+1).0-renovate-<hash5>-<n>`.
 
 ### Fixed
 
