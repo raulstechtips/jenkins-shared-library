@@ -56,6 +56,14 @@ class RenovateRunTest extends BasePipelineTest {
     void liveRunDoesNotSetTheDryRunMode() {
         loadScript('vars/renovateRun.groovy').call(false)
         assertEquals(['RENOVATE_CONFIG_FILE=/home/jenkins/agent/renovate/config.json'], commands[0].environment)
+        assertEquals('Live run', binding.getVariable('currentBuild').description)
+    }
+
+    @Test
+    void unregisteredParameterOfTheFirstBuildIsADryRun() {
+        loadScript('vars/renovateRun.groovy').call(null)
+        assertTrue(commands[0].environment.contains('RENOVATE_DRY_RUN=full'))
+        assertEquals('Dry run', binding.getVariable('currentBuild').description)
     }
 
     @Test

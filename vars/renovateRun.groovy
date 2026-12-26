@@ -6,9 +6,12 @@
  * permits. The renovate-github-app credential gives an installation token, which GitHub accepts for
  * one hour.
  *
- * @param dryRun true to log the planned branches and PRs without a change on GitHub
+ * @param dryRunParameter the DRY_RUN parameter. Only false changes GitHub: true, or null when Jenkins
+ *     has not registered the parameter yet, only logs the planned branches and PRs
  */
-def call(boolean dryRun) {
+def call(Boolean dryRunParameter) {
+    boolean dryRun = dryRunParameter != false
+    currentBuild.description = dryRun ? 'Dry run' : 'Live run'
     String directory = '/home/jenkins/agent/renovate'
     container('renovate') {
         ['config.json', 'changelog.sh'].each { String name ->

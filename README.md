@@ -41,19 +41,22 @@ change Git. See the `platform-operations` README for setup and use.
 
 `renovatePipeline()` runs [Renovate](https://docs.renovatebot.com/) on every repository
 that has the Renovate GitHub App installed and a `renovate.json` on `main`. Renovate opens
-the PRs that update dependency versions. Set the timer and the mode in the Jenkinsfile:
-
-- `renovatePipeline()` has no timer and makes a dry run: it logs the planned branches and PRs
-  and changes nothing on GitHub.
-- `renovatePipeline(schedule: 'H * * * *', dryRun: false)` runs hourly and opens PRs. To make a
-  dry run of this job, select `DRY_RUN` in **Build with Parameters**. The timer stays in place.
+the PRs that update dependency versions. The job runs hourly. To only log the planned branches
+and PRs, select `DRY_RUN` in **Build with Parameters**; the timer stays in place. The first build
+of a new job is always a dry run, because Jenkins registers the parameters during that build.
 
 `resources/dev/raulstechtips/jenkins/renovate/config.json` is the global Renovate configuration.
 It permits only one command, `changelog.sh`. Before each commit, that script starts from
 `CHANGELOG.md` on `main` and adds one `Dependency updates` block at the top of `### Changed` in
 `[Unreleased]`, with one line for each update in the branch. It never changes a block that is
 already on `main`. A repository without `CHANGELOG.md` gets no entry. The update rules are not in
-this library: they are in the shared preset and in the `renovate.json` of each repository.
+this library: they are in the shared preset, `renovate/default.json` in `platform-operations`, and
+in the `renovate.json` of each repository.
+
+The `renovate.json` of this repository reads `tools.yaml`. `alpine/k8s` gets only patch updates,
+because its minor version follows the cluster. `groovy-all` also gets only patch updates, because
+the Jenkins controller runs Groovy 2.4. Update `mc` by hand: its file name has the release
+date in another format, so Renovate cannot find the new checksum.
 
 `infisicalReleaseSyncPipeline()` creates at most one `release/vX.Y.Z` branch in
 `raulstechtips/secrets-manager` per run. Set the mode in the Jenkinsfile:

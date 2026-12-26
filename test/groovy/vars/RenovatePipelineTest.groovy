@@ -36,10 +36,10 @@ class RenovatePipelineTest extends DeclarativePipelineTest {
     }
 
     @Test
-    void withoutArgumentsItHasNoTimerAndChangesNothing() {
+    void runsLiveEveryHourOnTheRenovatePod() {
         loadScript('vars/renovatePipeline.groovy').call()
-        assertEquals([true], runs)
-        assertEquals([''], crons)
+        assertEquals([false], runs)
+        assertEquals(['H * * * *'], crons)
         def agent = declaration.stages['Renovate'].agent.kubernetes
         assertEquals('generic', agent.inheritFrom)
         assertEquals(['tools', 'renovate'], new Yaml().load(agent.yaml).spec.containers*.name)
@@ -47,16 +47,9 @@ class RenovatePipelineTest extends DeclarativePipelineTest {
     }
 
     @Test
-    void liveConfigurationUsesTheTimer() {
-        loadScript('vars/renovatePipeline.groovy').call(schedule: 'H * * * *', dryRun: false)
-        assertEquals([false], runs)
-        assertEquals(['H * * * *'], crons)
-    }
-
-    @Test
-    void manualDryRunOfALiveJobKeepsTheTimer() {
+    void manualDryRunKeepsTheTimer() {
         binding.setVariable('params', [DRY_RUN: true])
-        loadScript('vars/renovatePipeline.groovy').call(schedule: 'H * * * *', dryRun: false)
+        loadScript('vars/renovatePipeline.groovy').call()
         assertEquals([true], runs)
         assertEquals(['H * * * *'], crons)
     }

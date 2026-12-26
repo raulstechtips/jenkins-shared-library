@@ -3,15 +3,10 @@ import dev.raulstechtips.jenkins.helpers.PodSpecBuilder
 /**
  * Runs the job that opens the dependency update PRs with Renovate.
  *
- * The Jenkinsfile sets the timer and the DRY_RUN default. Without arguments the job has no timer
- * and changes nothing on GitHub.
- *
- * @param args a map with schedule (a cron spec such as 'H * * * *', empty for no timer) and
- *     dryRun (default true)
+ * It runs hourly and opens PRs. Select DRY_RUN in a manual run to only log the plan. The first build
+ * of a new job is always a dry run, because Jenkins registers the parameters during that build.
  */
-def call(Map args = [:]) {
-    String schedule = args.schedule?.trim() ?: ''
-    boolean dryRun = args.dryRun != false
+def call() {
     Map tools = readYaml(text: libraryResource('dev/raulstechtips/jenkins/tools.yaml'))
     String podYaml = new PodSpecBuilder().build([type: 'renovate', chartPresent: false, 'pipeline-steps': [:]], tools)
 
@@ -24,10 +19,10 @@ def call(Map args = [:]) {
             buildDiscarder(logRotator(numToKeepStr: '30'))
         }
         triggers {
-            cron(schedule)
+            cron('H * * * *')
         }
         parameters {
-            booleanParam(name: 'DRY_RUN', defaultValue: dryRun,
+            booleanParam(name: 'DRY_RUN', defaultValue: false,
                 description: 'Log the planned branches and PRs without a change on GitHub.')
         }
         stages {
@@ -40,10 +35,7 @@ def call(Map args = [:]) {
                     }
                 }
                 steps {
-                    script {
-                        currentBuild.description = params.DRY_RUN ? 'Dry run' : 'Live run'
-                        renovateRun(params.DRY_RUN)
-                    }
+                    renovateRun(params.DRY_RUN)
                 }
             }
         }
