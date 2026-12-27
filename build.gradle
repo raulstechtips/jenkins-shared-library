@@ -30,7 +30,7 @@ dependencies {
     compileOnly 'com.cloudbees:groovy-cps:4177.vb_203fe395445'
     testImplementation 'com.lesfurets:jenkins-pipeline-unit:1.32'
     testImplementation 'org.yaml:snakeyaml:2.7'
-    testImplementation 'org.junit.jupiter:junit-jupiter:5.14.5'
+    testImplementation 'org.junit.jupiter:junit-jupiter:6.1.3'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 

@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Dependency updates
+  - Upgrade `org.junit.jupiter:junit-jupiter` from `5.14.5` to `6.1.3`.
+
+- Dependency updates
   -  Upgrade the `alpine/helm` image from `3.22.2` to `4.3.3`.
 
 - Dependency updates
