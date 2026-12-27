@@ -51,6 +51,7 @@ It permits only one command, `changelog.sh`. Before each commit, that script sta
 `[Unreleased]`, with one line for each update in the branch. It never changes a block that is
 already on `main`. A repository without `CHANGELOG.md` gets no entry. The update rules are not in
 this library. Every repository gets the rules of `renovate/default.json` in `platform-operations`.
+If Renovate cannot read that file, it stops with an error and opens no PRs without the rules.
 A repository adds a `renovate.json` only for its own rules, which come after the shared rules, or to
 turn Renovate off with `"enabled": false`. It does not need an `extends` for the shared rules.
 
