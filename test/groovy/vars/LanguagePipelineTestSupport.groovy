@@ -42,8 +42,7 @@ abstract class LanguagePipelineTestSupport extends DeclarativePipelineTest {
             throw new IllegalArgumentException(message)
         })
         helper.registerAllowedMethod('pipeline', [Closure], { Closure body ->
-            GenericPipelineDeclaration.binding = binding
-            declaration = GenericPipelineDeclaration.createComponent(DeclarativePipeline, body)
+            declaration = GenericPipelineDeclaration.createComponent(DeclarativePipeline, binding, body)
             declaration.execute(delegate)
         })
         helper.registerAllowedMethod('readTrusted', [String], { String path ->
