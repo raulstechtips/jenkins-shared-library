@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Dependency updates
+  - Upgrade the `alpine/k8s` image from `1.30.14` to `1.37.4`.
+  - Upgrade `pgsty/mc` from `RELEASE.2026-11-12T00-00-00Z` to `RELEASE.2026-12-16T00-00-00Z`.
+
+- Dependency updates
   - Upgrade the `renovate/renovate` image from `45.50.0` to `45.50.1`.
 
 - Dependency updates
