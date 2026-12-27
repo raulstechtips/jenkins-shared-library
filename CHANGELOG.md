@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+### Changed
+
+### Fixed
+
+## [1.3.0] - 2026-12-27
+
+### Added
+
 - [DEVSECOPS-31](https://raulstechtips.atlassian.net/browse/DEVSECOPS-31)
   - Add `renovate.json`, so Renovate updates the tools in `tools.yaml`, except `mc`.
   - Write one `Dependency updates` block in the `CHANGELOG.md` of each Renovate PR. The block starts from `main` on every run, so it has no duplicates and no conflicts.
@@ -18,8 +26,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - [DEVSECOPS-31](https://raulstechtips.atlassian.net/browse/DEVSECOPS-31)
   - Accept `renovate/<text>` branches. Their build version is `X.(Y+1).0-renovate-<hash5>-<n>`.
-
-### Fixed
 
 ## [1.2.1] - 2026-12-18
 
@@ -200,7 +206,8 @@ Fixed build caching and minor scanning updates
 - [DEVSECOPS-190](https://raulstechtips.atlassian.net/browse/DEVSECOPS-190)
   - Set the build version in the local chart before direct Helm installation, and render and lint the combined deployment override files in deployment order.
 
-[Unreleased]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.2.1...HEAD
+[Unreleased]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.3.0...HEAD
+[1.3.0]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.2.1...1.3.0
 [1.2.1]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.2.0...1.2.1
 [1.2.0]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.1.0...1.2.0
 [1.1.0]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.0.0...1.1.0
