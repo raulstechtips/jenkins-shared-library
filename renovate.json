@@ -1,6 +1,15 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["github>raulstechtips/platform-operations//renovate/default"],
+  "customDatasources": {
+    "mc": {
+      "description": "Versions and checksums of mc. Its file name has the date in another format, so github-release-attachments cannot find the checksum",
+      "defaultRegistryUrlTemplate": "https://api.github.com/repos/pgsty/mc/releases?per_page=100",
+      "transformTemplates": [
+        "{\"sourceUrl\":\"https://github.com/pgsty/mc\",\"releases\":[$[prerelease=false].{\"version\":tag_name,\"releaseTimestamp\":published_at,\"digest\":$substringAfter(assets[$contains(name,/_linux_amd64\\.tar\\.gz$/)].digest,\"sha256:\")}]}"
+      ]
+    }
+  },
   "customManagers": [
     {
       "customType": "regex",
@@ -31,6 +40,17 @@
       ],
       "datasourceTemplate": "github-release-attachments",
       "autoReplaceStringTemplate": "url: https://github.com/{{{depName}}}/releases/download/{{{newValue}}}/cli_{{{replace '^v' '' newValue}}}_linux_amd64.tar.gz\n  version: {{{newValue}}}\n  sha256: {{{newDigest}}}"
+    },
+    {
+      "customType": "regex",
+      "description": "mc archive in tools.yaml. Its versions are dates, so the year is not a major version",
+      "managerFilePatterns": ["/(^|/)tools\\.yaml$/"],
+      "matchStrings": [
+        "url: https://github\\.com/(?<depName>pgsty/mc)/releases/download/(?<currentValue>RELEASE\\.[^/\\s]+)/mcli_\\d+\\.0\\.0_linux_amd64\\.tar\\.gz\\n  version: \\S+\\n  sha256: (?<currentDigest>[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "custom.mc",
+      "versioningTemplate": "regex:^RELEASE\\.(?<minor>\\d{4})-(?<patch>\\d{2})-(?<build>\\d{2})T(?<revision>\\d{2})-\\d{2}-\\d{2}Z$",
+      "autoReplaceStringTemplate": "url: https://github.com/{{{depName}}}/releases/download/{{{newValue}}}/mcli_{{{replace '[^0-9]' '' newValue}}}.0.0_linux_amd64.tar.gz\n  version: {{{newValue}}}\n  sha256: {{{newDigest}}}"
     }
   ],
   "packageRules": [
