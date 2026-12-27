@@ -22,8 +22,7 @@ class UpdateInfisicalAuthPipelineTest extends DeclarativePipelineTest {
         failUpdate = false
         binding.setVariable('params', [:])
         helper.registerAllowedMethod('pipeline', [Closure]) { Closure body ->
-            GenericPipelineDeclaration.binding = binding
-            declaration = GenericPipelineDeclaration.createComponent(DeclarativePipeline, body)
+            declaration = GenericPipelineDeclaration.createComponent(DeclarativePipeline, binding, body)
             declaration.execute(delegate)
         }
         helper.registerAllowedMethod('logRotator', [Map]) { Map args -> args }

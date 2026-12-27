@@ -1,6 +1,7 @@
 package vars
 
 import com.lesfurets.jenkins.unit.BasePipelineTest
+import java.util.regex.Matcher
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -485,8 +486,8 @@ class OpengrepScanTest extends BasePipelineTest {
 
     @Test
     void hostileUrlAndRepoStayInertInToolsScript() {
-        toolsText = toolsText.replace('url: https://github.com/opengrep/opengrep/releases/download/v1.32.0/opengrep_manylinux_x86',
-            'url: "https://e.com/a b;$(id)"')
+        toolsText = toolsText.replaceFirst(/url: \S+\/opengrep_manylinux_x86/,
+            Matcher.quoteReplacement('url: "https://e.com/a b;$(id)"'))
         rulesText = rulesText.replace('repo: https://github.com/opengrep/opengrep-rules.git', 'repo: "https://e.com/r;$(id)\'.git"')
         files = ['a.sh']
 
@@ -500,7 +501,7 @@ class OpengrepScanTest extends BasePipelineTest {
     @Test
     void malformedPinsFailBeforeAnyShell() {
         files = ['a.sh']
-        toolsText = toolsText.replace('sha256: 7360d601', 'sha256: zzzzzzzz')
+        toolsText = toolsText.replaceFirst(/(opengrep_manylinux_x86\n  version: \S+\n  sha256: )[0-9a-f]{8}/, '$1zzzzzzzz')
 
         assertThrows(IllegalArgumentException) { scan() }
         assertTrue(shCalls.isEmpty())
