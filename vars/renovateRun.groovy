@@ -1,5 +1,5 @@
 /**
- * Runs Renovate one time on every repository of the Renovate GitHub App that has a renovate.json.
+ * Runs Renovate one time on every repository of the Renovate GitHub App.
  *
  * It runs in the renovate container. It copies the global Renovate configuration and the changelog
  * script from the library resources to /home/jenkins/agent/renovate, the path that config.json
