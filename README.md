@@ -40,7 +40,7 @@ The implementation follows the same step and helper pattern:
 change Git. See the `platform-operations` README for setup and use.
 
 `renovatePipeline()` runs [Renovate](https://docs.renovatebot.com/) on every repository
-that has the Renovate GitHub App installed and a `renovate.json` on `main`. Renovate opens
+that has the Renovate GitHub App installed. A repository does not need a `renovate.json`. Renovate opens
 the PRs that update dependency versions. The job runs hourly. To only log the planned branches
 and PRs, select `DRY_RUN` in **Build with Parameters**; the timer stays in place. The first build
 of a new job is always a dry run, because Jenkins registers the parameters during that build.
@@ -50,8 +50,10 @@ It permits only one command, `changelog.sh`. Before each commit, that script sta
 `CHANGELOG.md` on `main` and adds one `Dependency updates` block at the top of `### Changed` in
 `[Unreleased]`, with one line for each update in the branch. It never changes a block that is
 already on `main`. A repository without `CHANGELOG.md` gets no entry. The update rules are not in
-this library: they are in the shared preset, `renovate/default.json` in `platform-operations`, and
-in the `renovate.json` of each repository.
+this library. Every repository gets the rules of `renovate/default.json` in `platform-operations`.
+If Renovate cannot read that file, it stops with an error and opens no PRs without the rules.
+A repository adds a `renovate.json` only for its own rules, which come after the shared rules, or to
+turn Renovate off with `"enabled": false`. It does not need an `extends` for the shared rules.
 
 The `renovate.json` of this repository reads `tools.yaml`. `groovy-all` gets only patch updates, because
 the Jenkins controller runs Groovy 2.4. `eclipse-temurin` gets no major updates and stays on

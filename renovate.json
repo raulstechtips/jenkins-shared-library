@@ -1,6 +1,5 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>raulstechtips/platform-operations//renovate/default"],
   "customDatasources": {
     "mc": {
       "description": "Versions and checksums of mc. Its file name has the date in another format, so github-release-attachments cannot find the checksum",
