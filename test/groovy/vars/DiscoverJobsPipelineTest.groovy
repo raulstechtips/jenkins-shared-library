@@ -19,8 +19,7 @@ class DiscoverJobsPipelineTest extends DeclarativePipelineTest {
         discoveries = 0
         binding.setVariable('env', [BRANCH_NAME: 'main'])
         helper.registerAllowedMethod('pipeline', [Closure]) { Closure body ->
-            GenericPipelineDeclaration.binding = binding
-            declaration = GenericPipelineDeclaration.createComponent(DeclarativePipeline, body)
+            declaration = GenericPipelineDeclaration.createComponent(DeclarativePipeline, binding, body)
             declaration.execute(delegate)
         }
         helper.registerAllowedMethod('logRotator', [Map]) { Map args -> args }

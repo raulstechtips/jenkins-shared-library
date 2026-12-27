@@ -26,11 +26,10 @@ class HarnessOrderTest extends DeclarativePipelineTest {
             binding.getVariable('currentBuild').result = 'FAILURE'
             throw new IllegalArgumentException(message)
         })
-        // Same create/execute sequence as JPU 1.29's pipelineInterceptor, retaining
+        // Same create/execute sequence as JPU's pipelineInterceptor, retaining
         // the declaration for inspection without evaluating any closure twice.
         helper.registerAllowedMethod('pipeline', [Closure], { Closure body ->
-            GenericPipelineDeclaration.binding = binding
-            declaration = GenericPipelineDeclaration.createComponent(DeclarativePipeline, body)
+            declaration = GenericPipelineDeclaration.createComponent(DeclarativePipeline, binding, body)
             declaration.execute(delegate)
         })
     }

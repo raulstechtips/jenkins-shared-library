@@ -149,8 +149,7 @@ The pipelines use two Jenkins username and password credentials:
 The pipelines run on the `generic` agent with `minioAgentPodYaml()`.
 `installMinioTools` downloads the pinned `mc` and `infisical` binaries from
 `resources/dev/raulstechtips/jenkins/tools.yaml` into
-`WORKSPACE/.minio-tools/bin` and checks their SHA-256. The pins are
-`mc` `RELEASE.2025-08-13T08-35-41Z` and `infisical` `v0.45.14`.
+`WORKSPACE/.minio-tools/bin` and checks their SHA-256.
 The steps are `minioCreateBucket`, `minioCreateAccess`, `minioRotateKeys` and
 `minioDeleteAccess`. They run commands built by `MinioCommands` inside
 `minioSession`.
@@ -690,9 +689,9 @@ The main pod adds one build container for the pipeline type. Each one is pinned 
 
 | Pipeline | Container | Image | Memory limit |
 | --- | --- | --- | --- |
-| java | `jdk` | `eclipse-temurin:21.0.12.1_1-jdk` | 2Gi |
-| python | `python` | `ghcr.io/astral-sh/uv:0.13.8-python3.13-trixie` | 2Gi |
-| node | `node` | `node:24.22.3-bookworm` | 3Gi |
+| java | `jdk` | `eclipse-temurin` | 2Gi |
+| python | `python` | `ghcr.io/astral-sh/uv` | 2Gi |
+| node | `node` | `node` | 3Gi |
 
 The python and node images are the full Debian images because the slim ones have no git, which uv and pnpm need for git dependencies.
 The uv and pnpm caches are under `$HOME`, outside the workspace, so the image context never holds them.
