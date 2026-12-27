@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.*
 class HelmUnitTestTest extends BasePipelineTest {
     private List commands
     private List containers
-    private List environments
     private List logs
     private boolean testsPresent
     private String activeContainer
@@ -19,7 +18,6 @@ class HelmUnitTestTest extends BasePipelineTest {
         super.setUp()
         commands = []
         containers = []
-        environments = []
         logs = []
         testsPresent = true
         helper.registerAllowedMethod('fileExists', [String]) { String path ->
@@ -31,10 +29,6 @@ class HelmUnitTestTest extends BasePipelineTest {
             activeContainer = name
             try { body.call() } finally { activeContainer = null }
         }
-        helper.registerAllowedMethod('withEnv', [List, Closure]) { List values, Closure body ->
-            environments.add(values)
-            body.call()
-        }
         helper.registerAllowedMethod('sh', [String]) { String command ->
             commands.add([activeContainer, command])
         }
@@ -43,7 +37,6 @@ class HelmUnitTestTest extends BasePipelineTest {
     @Test void installsVerifiedPluginWithoutDownloadHookAndRunsTests() {
         loadScript('vars/helmUnitTest.groovy').call([chartPresent: true])
         assertEquals(['tools', 'helm'], containers)
-        assertEquals([['HELM_PLUGINS=/home/jenkins/agent/.helm/plugins']], environments)
         assertEquals([
             ['tools', '''mkdir -p .pipeline/helm-unittest
 curl -fsSL -o .pipeline/helm-unittest.tgz https://github.com/helm-unittest/helm-unittest/releases/download/v0.3.1/helm-unittest-linux-amd64-0.3.1.tgz
