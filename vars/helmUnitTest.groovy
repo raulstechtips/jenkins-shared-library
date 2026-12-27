@@ -3,7 +3,9 @@
  *
  * In the tools container it downloads the pinned helm-unittest plugin (0.3.1), checks its SHA-256
  * and removes its install hooks. In the helm container it installs the plugin and runs helm
- * unittest charts. It does nothing when the repo has no chart or charts/tests/ is missing.
+ * unittest charts. HELM_PLUGINS must stay unset: Helm 4 installs a plugin in HELM_DATA_HOME, but
+ * searches in HELM_PLUGINS when it is set. It does nothing when the repo has no chart or
+ * charts/tests/ is missing.
  *
  * @param cfg the loaded config. Reads chartPresent.
  * @throws error (fails the build) when the download or checksum fails or a test fails
@@ -25,9 +27,7 @@ cd .pipeline/helm-unittest
 sed -i '/^hooks:/,$d' plugin.yaml'''
     }
     container('helm') {
-        withEnv(['HELM_PLUGINS=/home/jenkins/agent/.helm/plugins']) {
-            sh 'helm plugin install .pipeline/helm-unittest'
-            sh 'helm unittest charts'
-        }
+        sh 'helm plugin install .pipeline/helm-unittest'
+        sh 'helm unittest charts'
     }
 }

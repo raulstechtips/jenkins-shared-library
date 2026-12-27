@@ -62,6 +62,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- [DEVSECOPS-31](https://raulstechtips.atlassian.net/browse/DEVSECOPS-31)
+  - Install Corepack before `pnpm` runs. The Node.js 26 image does not include it, so `node` builds failed.
+  - Remove `HELM_PLUGINS` from `helmUnitTest`. Helm 4 installed the plugin in another folder, so `helm unittest` was an unknown command.
+
 ## [1.3.0] - 2026-12-27
 
 ### Added

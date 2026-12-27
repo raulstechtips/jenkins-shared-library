@@ -489,9 +489,9 @@ The same stages as the java pipeline, with these differences:
 
 The same stages as the java pipeline, with these differences:
 
-- `Build` and `Unit test` run `build-command` and `test-command` in the `node` container. It has Node.js 24 and git.
+- `Build` and `Unit test` run `build-command` and `test-command` in the `node` container. It has Node.js 26 and git.
 - Both commands run inside `withCredentials` with the `github-app` credentials and start with the same git URL rewrite as the python pipeline. So pnpm fetches git dependencies from private GitHub repos, such as `github:raulstechtips/glass-chrome-design-library`, over HTTPS. The token stays in the environment of that one process and is not written to any file.
-- Each command then runs `corepack enable` with the shims in `$HOME/.local/bin` and puts that directory first on `PATH`. So `pnpm` is the version in the `packageManager` field of `package.json`. Corepack downloads it on first use. The pnpm store is under `$HOME`, outside the workspace.
+- Each command then installs Corepack, because the Node.js image does not include it. It runs `corepack enable` with the shims in `$HOME/.local/bin` and puts that directory first on `PATH`. So `pnpm` is the version in the `packageManager` field of `package.json`. Corepack downloads it on first use. The pnpm store is under `$HOME`, outside the workspace.
 - `Prepare image context` leaves out the root `node_modules` and `.next/cache` instead of `.gradle`. It keeps `.next/standalone`, `.next/static` and `public`.
 - A release run doesn't write `package.json`.
 

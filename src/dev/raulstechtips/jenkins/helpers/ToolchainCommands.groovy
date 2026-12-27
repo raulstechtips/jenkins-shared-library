@@ -7,12 +7,13 @@ import com.cloudbees.groovy.cps.NonCPS
  */
 class ToolchainCommands implements Serializable {
     /**
-     * Puts the pnpm shim from Corepack first on PATH. Corepack runs the pnpm version named in the
-     * packageManager field of package.json. The shim goes under HOME because the agent user cannot
-     * write to /usr/local/bin.
+     * Installs Corepack, which Node.js 25 and later do not include, and puts its pnpm shim first on
+     * PATH. Corepack runs the pnpm version named in the packageManager field of package.json. Both
+     * go under HOME because the agent user cannot write to /usr/local.
      */
     static final String PNPM_SETUP = '''export COREPACK_ENABLE_DOWNLOAD_PROMPT=0 PATH="$HOME/.local/bin:$PATH"
 mkdir -p "$HOME/.local/bin"
+npm install --global --prefix "$HOME/.local" corepack@0.37.0
 corepack enable --install-directory "$HOME/.local/bin" pnpm
 '''
 
