@@ -35,12 +35,6 @@
   ],
   "packageRules": [
     {
-      "description": "The Kubernetes tools follow the minor version of the cluster",
-      "matchPackageNames": ["alpine/k8s"],
-      "matchUpdateTypes": ["major", "minor"],
-      "enabled": false
-    },
-    {
       "description": "The Jenkins controller runs Groovy 2.4",
       "matchPackageNames": ["org.codehaus.groovy:groovy-all"],
       "matchUpdateTypes": ["major", "minor"],
