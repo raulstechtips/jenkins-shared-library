@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- [DEVSECOPS-31](https://raulstechtips.atlassian.net/browse/DEVSECOPS-31)
+  - Keep `eclipse-temurin` on Java 21 in `renovate.json`.
+  - Return the `jdk` image from Java 25 to `21.0.13.1_2-jdk`. The Java 25 image has no `curl`, which the SecObserve tests need.
+
 - Dependency updates
   - Upgrade the `eclipse-temurin` image from `21.0.13.1_2-jdk` to `25.0.5.1_2-jdk`.
 

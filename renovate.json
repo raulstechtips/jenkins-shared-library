@@ -47,6 +47,12 @@
       "enabled": false
     },
     {
+      "description": "The Java pipeline stays on Java 21. The Java 25 image has no curl, which the tests need",
+      "matchPackageNames": ["eclipse-temurin"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
       "matchPackageNames": ["eclipse-temurin"],
       "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(?:\\.(?<build>\\d+))?_(?<revision>\\d+)-(?<compatibility>jdk)$"
     },

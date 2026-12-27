@@ -24,9 +24,9 @@ sonarqube:
   version: 12.5.0.4351_8.5.0
   digest: sha256:8bb84373f00346f9a579adb7ccb2999f8cd050ab7167fa9ae08a16069de03c84
 jdk:
-  image: eclipse-temurin:25.0.5.1_2-jdk@sha256:a3004be8af9de358fb952d3535a3c3475d16d32430b9dff29f91a6fb8f9c8677
-  version: 25.0.5.1_2-jdk
-  digest: sha256:a3004be8af9de358fb952d3535a3c3475d16d32430b9dff29f91a6fb8f9c8677
+  image: eclipse-temurin:21.0.13.1_2-jdk@sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d
+  version: 21.0.13.1_2-jdk
+  digest: sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d
 python:
   image: ghcr.io/astral-sh/uv:0.14.0-python3.13-trixie@sha256:35e37aa267c069ff269aa81e984358451c73b6f092756d8441dabe9066f940a1
   version: 0.14.0-python3.13-trixie

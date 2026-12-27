@@ -55,7 +55,8 @@ in the `renovate.json` of each repository.
 
 The `renovate.json` of this repository reads `tools.yaml`. `alpine/k8s` gets only patch updates,
 because its minor version follows the cluster. `groovy-all` also gets only patch updates, because
-the Jenkins controller runs Groovy 2.4. Update `mc` by hand: its file name has the release
+the Jenkins controller runs Groovy 2.4. `eclipse-temurin` gets no major updates and stays on
+Java 21, because the Java 25 image has no `curl`, which the tests need. Update `mc` by hand: its file name has the release
 date in another format, so Renovate cannot find the new checksum.
 
 `infisicalReleaseSyncPipeline()` creates at most one `release/vX.Y.Z` branch in
