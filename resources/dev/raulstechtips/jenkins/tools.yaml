@@ -3,9 +3,9 @@
 # (jdk re-resolved 2026-10-24T13:21:38Z; python and node resolved 2026-11-13).
 # python uses the full Debian image because the slim one has no git for uv git dependencies.
 tools:
-  image: alpine/k8s:1.30.14@sha256:3c6d1e613d94f03d63a6213b8687c7d4e5b9154903327aa8f0b5d628d7ab010b
-  version: 1.30.14
-  digest: sha256:3c6d1e613d94f03d63a6213b8687c7d4e5b9154903327aa8f0b5d628d7ab010b
+  image: alpine/k8s:1.37.4@sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887
+  version: 1.37.4
+  digest: sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887
 helm:
   image: alpine/helm:4.3.3@sha256:7a67b35df96f2ebc295072d4748a82853224c8ea70eed5aaddc107482d0589ba
   version: 4.3.3
@@ -55,9 +55,9 @@ opengrep:
 # (binary mcli in the archive, installed as mc). The sha256 values are of the exact downloaded tar.gz files;
 # the mc one matches the release checksums file.
 mc:
-  url: https://github.com/pgsty/mc/releases/download/RELEASE.2026-11-12T00-00-00Z/mcli_20261112000000.0.0_linux_amd64.tar.gz
-  version: RELEASE.2026-11-12T00-00-00Z
-  sha256: 68875c7fdd06a76af12b74753506df65226d1bec65a405d2617d76448c229ba2
+  url: https://github.com/pgsty/mc/releases/download/RELEASE.2026-12-16T00-00-00Z/mcli_20261216000000.0.0_linux_amd64.tar.gz
+  version: RELEASE.2026-12-16T00-00-00Z
+  sha256: 9a083bb5a9bd1658b4640f8b4f030654b2eed5332478fca8a4ace08a62ede429
 infisical:
   url: https://github.com/Infisical/cli/releases/download/v0.46.4/cli_0.46.4_linux_amd64.tar.gz
   version: v0.46.4

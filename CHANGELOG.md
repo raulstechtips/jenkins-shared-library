@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Dependency updates
+  - Upgrade the `alpine/k8s` image from `1.30.14` to `1.37.4`.
+  - Upgrade `pgsty/mc` from `RELEASE.2026-11-12T00-00-00Z` to `RELEASE.2026-12-16T00-00-00Z`.
+
+- Dependency updates
   - Upgrade the `renovate/renovate` image from `45.50.0` to `45.50.1`.
 
 - Dependency updates
@@ -22,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - [DEVSECOPS-31](https://raulstechtips.atlassian.net/browse/DEVSECOPS-31)
   - Run Renovate on every repository of its GitHub App, also without a `renovate.json`. All repositories get the shared rules of `platform-operations`, and Renovate stops if it cannot read them.
+  - Let Renovate update `mc` in `tools.yaml`. It reads the versions and checksums from the GitHub releases of `pgsty/mc`, and all updates are non-major.
   - Let Renovate update `alpine/k8s` to new minor versions. The image stayed on Kubernetes `1.30`, but the clusters run `1.37`.
   - Keep `eclipse-temurin` on Java 21 in `renovate.json`.
   - Return the `jdk` image from Java 25 to `21.0.13.1_2-jdk`. The Java 25 image has no `curl`, which the SecObserve tests need.
