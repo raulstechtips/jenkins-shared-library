@@ -14,18 +14,5 @@
     "dataFileTemplate": "{{#each upgrades}}{{{manager}}}\t{{{datasource}}}\t{{{depName}}}\t{{{displayFrom}}}\t{{{displayTo}}}\n{{/each}}",
     "fileFilters": ["CHANGELOG.md"],
     "executionMode": "branch"
-  },
-  "packageRules": [
-    {
-      "description": "Regenerate the plugin lock of the jenkins repository. These tasks replace the shared tasks, so they repeat the changelog command",
-      "matchDatasources": ["jenkins-plugins"],
-      "postUpgradeTasks": {
-        "commands": ["sh /home/jenkins/agent/renovate/changelog.sh", "bash plugins/lock.sh"],
-        "dataFileTemplate": "{{#each upgrades}}{{{manager}}}\t{{{datasource}}}\t{{{depName}}}\t{{{displayFrom}}}\t{{{displayTo}}}\n{{/each}}",
-        "fileFilters": ["CHANGELOG.md", "plugins/plugins.lock.txt"],
-        "executionMode": "branch",
-        "installTools": {"java": {}}
-      }
-    }
-  ]
+  }
 }

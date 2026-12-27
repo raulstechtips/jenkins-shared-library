@@ -28,7 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Upgrade `gradle` from `8.14.9` to `9.9.4`.
 
 - [DEVSECOPS-31](https://raulstechtips.atlassian.net/browse/DEVSECOPS-31)
-  - Regenerate `plugins/plugins.lock.txt` in the Renovate PRs of the `jenkins` repository. Renovate runs `plugins/lock.sh` when it updates a Jenkins plugin.
+  - Permit Renovate to run `plugins/lock.sh`, which writes the plugin lock of the `jenkins` repository. The rule that runs it belongs in the `renovate.json` of that repository.
   - Run Renovate on every repository of its GitHub App, also without a `renovate.json`. All repositories get the shared rules of `platform-operations`, and Renovate stops if it cannot read them.
   - Let Renovate update `mc` in `tools.yaml`. It reads the versions and checksums from the GitHub releases of `pgsty/mc`, and all updates are non-major.
   - Let Renovate update `alpine/k8s` to new minor versions. The image stayed on Kubernetes `1.30`, but the clusters run `1.37`.
