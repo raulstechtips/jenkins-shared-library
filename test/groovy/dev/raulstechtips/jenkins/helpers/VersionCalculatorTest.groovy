@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test
 import static org.junit.jupiter.api.Assertions.*
 
 class VersionCalculatorTest {
-    private static final String BRANCH_ERROR = ' must be <type>/<KEY>[-<number>][-text]. The type must be feature, bugfix, hotfix or release. The KEY must be one of: DEVSECOPS, SWEALTH. Example: feature/DEVSECOPS-54-argocd-chart.'
+    private static final String BRANCH_ERROR = ' must be <type>/<KEY>[-<number>][-text] or renovate/<text>. The type must be feature, bugfix, hotfix or release. The KEY must be one of: DEVSECOPS, SWEALTH. Example: feature/DEVSECOPS-54-argocd-chart.'
 
     private final VersionCalculator calculator = new VersionCalculator()
 
@@ -54,6 +54,15 @@ class VersionCalculatorTest {
     }
 
     @Test
+    void renovateBranchNeedsNoProjectKey() {
+        assertEquals('1.3.0-renovate-e4f5a-3', calculator.calculate(
+            '1.2.0', [BRANCH_NAME: 'renovate/all-non-major', BUILD_NUMBER: '3'], [head: 'e4f5a6b']))
+        assertEquals('1.3.0-renovate-a1b2c-2', calculator.calculate(
+            '1.2.0', [BRANCH_NAME: 'PR-1', CHANGE_ID: '1', CHANGE_BRANCH: 'renovate/oauth2-proxy-10.x', BUILD_NUMBER: '2'],
+            [head: 'a1b2c3d012345']))
+    }
+
+    @Test
     void missingPullRequestRevisionVector() {
         def error = assertThrows(IllegalArgumentException) {
             calculator.calculate('1.2.0', [CHANGE_ID: '1', CHANGE_BRANCH: 'bugfix/SWEALTH-1', BUILD_NUMBER: '2'], [:])
@@ -63,7 +72,7 @@ class VersionCalculatorTest {
 
     @Test
     void invalidBranchVector() {
-        ['wip/test', 'feature/ABC-1', 'feature/devsecops-1', 'feature/DEVSECOPSX-1', 'feature/-1'].each { String name ->
+        ['wip/test', 'feature/ABC-1', 'feature/devsecops-1', 'feature/DEVSECOPSX-1', 'feature/-1', 'renovate/', 'renovate-x'].each { String name ->
             def error = assertThrows(IllegalArgumentException) {
                 calculator.calculate('1.2.0', [BRANCH_NAME: name, BUILD_NUMBER: '2'], [head: 'abcdef0'])
             }

@@ -87,6 +87,6 @@ class ComputeVersionTest extends BasePipelineTest {
     void invalidBranchFailsWithExactMessage() {
         environment.BRANCH_NAME = 'wip/test'
         def error = assertThrows(IllegalArgumentException) { step.call([type: 'cluster']) }
-        assertEquals('Branch "wip/test" must be <type>/<KEY>[-<number>][-text]. The type must be feature, bugfix, hotfix or release. The KEY must be one of: DEVSECOPS, SWEALTH. Example: feature/DEVSECOPS-54-argocd-chart.', error.message)
+        assertEquals('Branch "wip/test" must be <type>/<KEY>[-<number>][-text] or renovate/<text>. The type must be feature, bugfix, hotfix or release. The KEY must be one of: DEVSECOPS, SWEALTH. Example: feature/DEVSECOPS-54-argocd-chart.', error.message)
     }
 }

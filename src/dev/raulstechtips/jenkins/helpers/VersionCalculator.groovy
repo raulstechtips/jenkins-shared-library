@@ -14,7 +14,9 @@ class VersionCalculator implements Serializable {
      * The base is the latest release with the minor number increased by one and the patch number
      * set to 0, for example 0.0.0 becomes 0.1.0 and 1.2.3 becomes 1.3.0. A main push returns
      * BASE-main-HEAD5-BUILD. A branch push or a pull request returns BASE-TYPE-NUMBER-HEAD5-BUILD,
-     * or BASE-TYPE-HEAD5-BUILD when the branch name has no number. HEAD5 comes from shortHash.
+     * or BASE-TYPE-HEAD5-BUILD when the branch name has no number. A Renovate branch, renovate/TEXT,
+     * has no key and no number, so its version is BASE-renovate-HEAD5-BUILD. HEAD5 comes from
+     * shortHash.
      *
      * @param latestRelease the highest X.Y.Z release tag, or 0.0.0 when there is no release
      * @param environment BRANCH_NAME, CHANGE_ID, CHANGE_BRANCH and BUILD_NUMBER
@@ -41,14 +43,18 @@ class VersionCalculator implements Serializable {
         if (!pullRequest && name == 'main') {
             return "${base}-main-${shortHash(revision.head as String)}-${environment.BUILD_NUMBER}".toString()
         }
-        def branch = name =~ ('^(feature|bugfix|hotfix|release)/(?:' + PROJECT_KEYS.join('|') +
-            ')(?:-([0-9]+)(?=-|$))?(?:-.*)?$')
-        if (!branch.matches()) {
-            throw new IllegalArgumentException(
-                ("Branch \"${name}\" must be <type>/<KEY>[-<number>][-text]. The type must be feature, bugfix, hotfix or release. " +
-                    "The KEY must be one of: ${PROJECT_KEYS.join(', ')}. Example: feature/DEVSECOPS-54-argocd-chart.").toString())
+        String suffix = 'renovate'
+        if (!(name ==~ /renovate\/.+/)) {
+            def branch = name =~ ('^(feature|bugfix|hotfix|release)/(?:' + PROJECT_KEYS.join('|') +
+                ')(?:-([0-9]+)(?=-|$))?(?:-.*)?$')
+            if (!branch.matches()) {
+                throw new IllegalArgumentException(
+                    ("Branch \"${name}\" must be <type>/<KEY>[-<number>][-text] or renovate/<text>. " +
+                        'The type must be feature, bugfix, hotfix or release. ' +
+                        "The KEY must be one of: ${PROJECT_KEYS.join(', ')}. Example: feature/DEVSECOPS-54-argocd-chart.").toString())
+            }
+            suffix = branch.group(2) ? "${branch.group(1)}-${branch.group(2)}".toString() : branch.group(1)
         }
-        String suffix = branch.group(2) ? "${branch.group(1)}-${branch.group(2)}".toString() : branch.group(1)
         if (pullRequest && !revision.head) {
             throw new IllegalArgumentException('Cannot read the PR head and base commits from the build.')
         }

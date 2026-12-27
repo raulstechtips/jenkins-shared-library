@@ -39,6 +39,25 @@ The implementation follows the same step and helper pattern:
 `InfisicalAuthCommands`. It does not read project pipeline configuration or
 change Git. See the `platform-operations` README for setup and use.
 
+`renovatePipeline()` runs [Renovate](https://docs.renovatebot.com/) on every repository
+that has the Renovate GitHub App installed and a `renovate.json` on `main`. Renovate opens
+the PRs that update dependency versions. The job runs hourly. To only log the planned branches
+and PRs, select `DRY_RUN` in **Build with Parameters**; the timer stays in place. The first build
+of a new job is always a dry run, because Jenkins registers the parameters during that build.
+
+`resources/dev/raulstechtips/jenkins/renovate/config.json` is the global Renovate configuration.
+It permits only one command, `changelog.sh`. Before each commit, that script starts from
+`CHANGELOG.md` on `main` and adds one `Dependency updates` block at the top of `### Changed` in
+`[Unreleased]`, with one line for each update in the branch. It never changes a block that is
+already on `main`. A repository without `CHANGELOG.md` gets no entry. The update rules are not in
+this library: they are in the shared preset, `renovate/default.json` in `platform-operations`, and
+in the `renovate.json` of each repository.
+
+The `renovate.json` of this repository reads `tools.yaml`. `alpine/k8s` gets only patch updates,
+because its minor version follows the cluster. `groovy-all` also gets only patch updates, because
+the Jenkins controller runs Groovy 2.4. Update `mc` by hand: its file name has the release
+date in another format, so Renovate cannot find the new checksum.
+
 `infisicalReleaseSyncPipeline()` creates at most one `release/vX.Y.Z` branch in
 `raulstechtips/secrets-manager` per run. Set the mode in the Jenkinsfile:
 
@@ -766,8 +785,10 @@ A branch name (or `CHANGE_BRANCH` for a PR) must be `<type>/<KEY>[-<number>][-te
 - `<KEY>` is a board key from `VersionCalculator.PROJECT_KEYS`: `DEVSECOPS` or `SWEALTH`. To add a board, add its key to that list.
 - `<number>` is optional. It counts only when it is a whole part between `-` characters, so `hotfix/DEVSECOPS-2fa-fix` has no number.
 
+A branch from Renovate is `renovate/<text>`. It has no key and no number.
+
 The version has the `<type>` and the `<number>`. It does not have the `<KEY>`.
-Any other name stops the build with this error: `Branch "<name>" must be <type>/<KEY>[-<number>][-text]. The type must be feature, bugfix, hotfix or release. The KEY must be one of: DEVSECOPS, SWEALTH. Example: feature/DEVSECOPS-54-argocd-chart.`
+Any other name stops the build with this error: `Branch "<name>" must be <type>/<KEY>[-<number>][-text] or renovate/<text>. The type must be feature, bugfix, hotfix or release. The KEY must be one of: DEVSECOPS, SWEALTH. Example: feature/DEVSECOPS-54-argocd-chart.`
 
 Examples:
 
@@ -777,6 +798,7 @@ Examples:
 | `1.0.0` | `main`, SHA `0067101`, build 13 | `1.1.0-main-o0671-13` |
 | `1.2.0` | branch `feature/DEVSECOPS-70-x`, SHA `e4f5a6b`, build 3 | `1.3.0-feature-70-e4f5a-3` |
 | `1.2.0` | branch `hotfix/SWEALTH-login-timeout`, SHA `e4f5a6b`, build 3 | `1.3.0-hotfix-e4f5a-3` |
+| `1.2.0` | branch `renovate/all-non-major`, SHA `e4f5a6b`, build 3 | `1.3.0-renovate-e4f5a-3` |
 | `1.2.0` | PR from `bugfix/SWEALTH-1`, head `a1b2c3d`, build 2 | `1.3.0-bugfix-1-a1b2c-2` |
 | `1.2.0` | branch `feature/ABC-1` | error: branch name |
 | `1.2.0` | branch `wip/test` | error: branch name |
@@ -855,6 +877,7 @@ Each target has `host`, `image-prefix`, `chart-repo` and `credentials-id`.
 | `ghcr` | `ghcr-push` | Push and pull images and charts on GHCR. |
 | `harbor` | `harbor-push` | Push and pull images and charts on Harbor. |
 | (none) | `github-app` | Release tag check and push, the latest release lookup, the chart version commit, the Argo deploy commit to `cluster-config`, and the git dependencies of python and node build and test commands. The GitHub App installation must include every private repo that a python or node project depends on. |
+| (none) | `renovate-github-app` | Renovate branches and PRs. It is a separate GitHub App, because Jenkins does not build commits by `raulstechtips-jenkins[bot]`. Its installation selects the repositories that Renovate can read and change. |
 
 Each credential is a Jenkins "username with password" credential.
 `withRegistryLogin(target) { ... }` binds the credential of a target as `REG_USER` and `REG_PASS`.
