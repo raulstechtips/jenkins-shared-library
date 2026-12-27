@@ -53,8 +53,7 @@ already on `main`. A repository without `CHANGELOG.md` gets no entry. The update
 this library: they are in the shared preset, `renovate/default.json` in `platform-operations`, and
 in the `renovate.json` of each repository.
 
-The `renovate.json` of this repository reads `tools.yaml`. `alpine/k8s` gets only patch updates,
-because its minor version follows the cluster. `groovy-all` also gets only patch updates, because
+The `renovate.json` of this repository reads `tools.yaml`. `groovy-all` gets only patch updates, because
 the Jenkins controller runs Groovy 2.4. `eclipse-temurin` gets no major updates and stays on
 Java 21, because the Java 25 image has no `curl`, which the tests need. Update `mc` by hand: its file name has the release
 date in another format, so Renovate cannot find the new checksum.
