@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Dependency updates
+  -  Upgrade the `alpine/helm` image from `3.22.2` to `4.3.3`.
+
+- Dependency updates
   - Upgrade `Infisical/cli` from `v0.45.14` to `v0.46.4`.
   - Upgrade the `alpine/helm` image from `3.18.4` to `3.22.2`.
   - Upgrade the `debian` image from `a717a33` to `09afc60`.
