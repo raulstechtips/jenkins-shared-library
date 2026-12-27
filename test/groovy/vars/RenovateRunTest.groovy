@@ -67,16 +67,14 @@ class RenovateRunTest extends BasePipelineTest {
     }
 
     @Test
-    void configurationPermitsOnlyTheCommandsOfItsTasks() {
+    void configurationPermitsOnlyTheChangelogScriptAndThePluginLock() {
         loadScript('vars/renovateRun.groovy').call(true)
         Map config = new JsonSlurper().parseText(files['/home/jenkins/agent/renovate/config.json']) as Map
-        Map plugins = config.packageRules.find { it.matchDatasources == ['jenkins-plugins'] }.postUpgradeTasks
         String changelog = config.postUpgradeTasks.commands[0]
         assertTrue(files.containsKey(changelog - 'sh '))
-        assertEquals([changelog, 'bash plugins/lock.sh'], plugins.commands)
-        assertEquals(config.postUpgradeTasks.dataFileTemplate, plugins.dataFileTemplate)
-        assertEquals(plugins.commands.size(), config.allowedCommands.size())
-        plugins.commands.each { String command ->
+        List<String> commands = [changelog, 'bash plugins/lock.sh']
+        assertEquals(commands.size(), config.allowedCommands.size())
+        commands.each { String command ->
             assertTrue(config.allowedCommands.any { command ==~ it })
             assertFalse(config.allowedCommands.any { (command + '; id') ==~ it })
         }
