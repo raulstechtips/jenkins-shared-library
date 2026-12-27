@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Dependency updates
+  - Upgrade the `eclipse-temurin` image from `21.0.13.1_2-jdk` to `25.0.5.1_2-jdk`.
+
+- Dependency updates
   - Upgrade `org.junit.jupiter:junit-jupiter` from `5.14.5` to `6.1.3`.
 
 - Dependency updates
