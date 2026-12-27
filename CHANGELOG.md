@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Dependency updates
+  - Upgrade `com.cloudbees:groovy-cps` from `4177.vb_203fe395445` to `4412.v58130db_d7092`.
+
 ### Fixed
 
 ## [1.3.0] - 2026-12-27
