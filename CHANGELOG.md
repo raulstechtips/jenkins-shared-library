@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Dependency updates
+  - Upgrade the `node` image from `24.24.0-bookworm` to `26.15.1-bookworm`.
+
+- Dependency updates
   - Upgrade `gradle` from `8.14.9` to `9.9.4`.
 
 - [DEVSECOPS-31](https://raulstechtips.atlassian.net/browse/DEVSECOPS-31)

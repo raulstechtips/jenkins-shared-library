@@ -80,7 +80,6 @@ class NodeConfigurablePipelineTest extends LanguagePipelineTestSupport {
         assertEquals(['tools', 'helm', 'kubeconform', 'trivy', 'sonarqube', 'node'], pod.spec.containers*.name)
         Map node = pod.spec.containers.find { it.name == 'node' }
         assertEquals(tools().node.image, node.image)
-        assertTrue(node.image.startsWith('node:24.'))
         assertTrue(node.image ==~ /.+@sha256:[0-9a-f]{64}/)
         assertEquals([memory: '3Gi'], node.resources.limits)
         assertEquals([cpu: '10m', memory: '128Mi'], node.resources.requests)

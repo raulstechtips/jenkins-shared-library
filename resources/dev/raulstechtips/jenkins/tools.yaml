@@ -32,9 +32,9 @@ python:
   version: 0.14.0-python3.13-trixie
   digest: sha256:35e37aa267c069ff269aa81e984358451c73b6f092756d8441dabe9066f940a1
 node:
-  image: node:24.24.0-bookworm@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f
-  version: 24.24.0-bookworm
-  digest: sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f
+  image: node:26.15.1-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be
+  version: 26.15.1-bookworm
+  digest: sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be
 renovate:
   image: renovate/renovate:45.50.0@sha256:6ffb72c152b7545dc6f50d80ee2fcdf0198fe41da487114097ffffe5e4bb8c07
   version: 45.50.0
