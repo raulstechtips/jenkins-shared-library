@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Dependency updates
+  - Upgrade `com.cloudbees:groovy-cps` from `4177.vb_203fe395445` to `4412.v58130db_d7092`.
+
+- Dependency updates
   -  Upgrade the `alpine/helm` image from `3.22.2` to `4.3.3`.
 
 - Dependency updates
