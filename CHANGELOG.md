@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Dependency updates
+  - Upgrade the `node` image from `24.24.0-bookworm` to `26.15.1-bookworm`.
+
+- Dependency updates
   -  Upgrade the `alpine/helm` image from `3.22.2` to `4.3.3`.
 
 - Dependency updates
