@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Dependency updates
+  - Upgrade the `eclipse-temurin` image from `21.0.13.1_2-jdk` to `25.0.5.1_2-jdk`.
+
+- Dependency updates
   -  Upgrade the `alpine/helm` image from `3.22.2` to `4.3.3`.
 
 - Dependency updates
