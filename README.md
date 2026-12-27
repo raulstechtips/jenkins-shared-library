@@ -46,7 +46,9 @@ and PRs, select `DRY_RUN` in **Build with Parameters**; the timer stays in place
 of a new job is always a dry run, because Jenkins registers the parameters during that build.
 
 `resources/dev/raulstechtips/jenkins/renovate/config.json` is the global Renovate configuration.
-It permits only one command, `changelog.sh`. Before each commit, that script starts from
+It permits only two commands, `changelog.sh` and `bash plugins/lock.sh`. The second one runs only for
+updates of Jenkins plugins: it is the script of the `jenkins` repository that writes
+`plugins/plugins.lock.txt`, and Renovate installs Java for it. Before each commit, `changelog.sh` starts from
 `CHANGELOG.md` on `main` and adds one `Dependency updates` block at the top of `### Changed` in
 `[Unreleased]`, with one line for each update in the branch. It never changes a block that is
 already on `main`. A repository without `CHANGELOG.md` gets no entry. The update rules are not in
