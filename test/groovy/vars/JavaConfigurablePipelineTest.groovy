@@ -68,8 +68,7 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
         })
         helper.registerAllowedMethod('pipeline', [Closure], { Closure body ->
             events << 'pipeline'
-            GenericPipelineDeclaration.binding = binding
-            declaration = GenericPipelineDeclaration.createComponent(DeclarativePipeline, body)
+            declaration = GenericPipelineDeclaration.createComponent(DeclarativePipeline, binding, body)
             declaration.execute(delegate)
         })
         helper.registerAllowedMethod('readTrusted', [String], { String path ->

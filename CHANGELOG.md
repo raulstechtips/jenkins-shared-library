@@ -14,6 +14,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dependency updates
   - Upgrade `com.cloudbees:groovy-cps` from `4177.vb_203fe395445` to `4412.v58130db_d7092`.
 
+- Dependency updates
+  -  Upgrade the `alpine/helm` image from `3.22.2` to `4.3.3`.
+
+- Dependency updates
+  - Upgrade `Infisical/cli` from `v0.45.14` to `v0.46.4`.
+  - Upgrade the `alpine/helm` image from `3.18.4` to `3.22.2`.
+  - Upgrade the `debian` image from `a717a33` to `09afc60`.
+  - Upgrade the `eclipse-temurin` image from `21.0.12.1_1-jdk` to `21.0.13.1_2-jdk`.
+  - Upgrade the `ghcr.io/astral-sh/uv` image from `0.13.8-python3.13-trixie` to `0.14.0-python3.13-trixie`.
+  - Upgrade the `ghcr.io/yannh/kubeconform` image from `v0.6.7-alpine` to `v0.8.0-alpine`.
+  - Upgrade `gradle` from `8.14.3` to `8.14.9`.
+  - Upgrade the `martizih/kaniko` image from `v1.28.6-debug` to `v1.29.4-debug`.
+  - Upgrade the `node` image from `24.22.3-bookworm` to `24.24.0-bookworm`.
+  - Upgrade `opengrep/opengrep` from `v1.32.0` to `v1.33.1`.
+  - Upgrade the `renovate/renovate` image from `45.49.6` to `45.50.0`.
+  - Upgrade the `sonarsource/sonar-scanner-cli` image from `12.1.0.3225_8.0.1` to `12.5.0.4351_8.5.0`.
+  - Upgrade `org.junit.jupiter:junit-jupiter` from `5.14.4` to `5.14.5`.
+  - Upgrade `org.yaml:snakeyaml` from `2.5` to `2.7`.
+  - Upgrade `com.lesfurets:jenkins-pipeline-unit` from `1.29` to `1.32`.
+
 ### Fixed
 
 ## [1.3.0] - 2026-12-27

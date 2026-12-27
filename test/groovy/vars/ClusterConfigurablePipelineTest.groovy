@@ -68,8 +68,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
         })
         helper.registerAllowedMethod('pipeline', [Closure], { Closure body ->
             events << 'pipeline'
-            GenericPipelineDeclaration.binding = binding
-            declaration = GenericPipelineDeclaration.createComponent(DeclarativePipeline, body)
+            declaration = GenericPipelineDeclaration.createComponent(DeclarativePipeline, binding, body)
             declaration.execute(delegate)
         })
         helper.registerAllowedMethod('readTrusted', [String], { String path ->
@@ -530,8 +529,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
         assertEquals(['computeVersion', 'prepare', 'renderChart', 'upstreamImages', 'trivySecretScan'], calls*.name)
         assertFalse(agentEntries().any { it.contains('builder') || it.contains('deployer') })
         assertJobStatusFailure()
-        // JPU 1.29 does not execute post after thrown exceptions. Inspect its
-        // captured scope, rather than replacing its executor with a passing fake.
+        // The post block belongs to the 'Pipeline' stage, not to the pipeline.
         assertNotNull(declaration.stages['Pipeline'].post.always)
         assertNull(declaration.post)
     }

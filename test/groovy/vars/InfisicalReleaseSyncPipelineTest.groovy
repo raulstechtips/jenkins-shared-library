@@ -26,8 +26,7 @@ class InfisicalReleaseSyncPipelineTest extends DeclarativePipelineTest {
         binding.setVariable('params', [:])
         helper.registerAllowedMethod('merge', [], { -> 'merge' })
         helper.registerAllowedMethod('pipeline', [Closure]) { Closure body ->
-            GenericPipelineDeclaration.binding = binding
-            declaration = GenericPipelineDeclaration.createComponent(DeclarativePipeline, body)
+            declaration = GenericPipelineDeclaration.createComponent(DeclarativePipeline, binding, body)
             declaration.execute(delegate)
         }
         helper.registerAllowedMethod('libraryResource', [String]) { String path -> getClass().getResource('/' + path).text }
