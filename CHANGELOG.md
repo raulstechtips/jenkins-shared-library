@@ -15,6 +15,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Upgrade the `node` image from `24.24.0-bookworm` to `26.15.1-bookworm`.
 
 - Dependency updates
+  - Upgrade the `eclipse-temurin` image from `21.0.13.1_2-jdk` to `25.0.5.1_2-jdk`.
+
+- Dependency updates
+  - Upgrade `org.junit.jupiter:junit-jupiter` from `5.14.5` to `6.1.3`.
+
+- Dependency updates
+  - Upgrade `com.cloudbees:groovy-cps` from `4177.vb_203fe395445` to `4412.v58130db_d7092`.
+
+- Dependency updates
   -  Upgrade the `alpine/helm` image from `3.22.2` to `4.3.3`.
 
 - Dependency updates
