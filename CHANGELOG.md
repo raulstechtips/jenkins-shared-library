@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+### Fixed
+
+## [2.0.0] - 2026-12-28
+
+Major dependency upgrades and bug fixes
+
+### Changed
+
 - Dependency updates
   - Upgrade the `renovate/renovate` image from `45.50.1` to `45.51.1`.
 
@@ -263,7 +271,8 @@ Fixed build caching and minor scanning updates
 - [DEVSECOPS-190](https://raulstechtips.atlassian.net/browse/DEVSECOPS-190)
   - Set the build version in the local chart before direct Helm installation, and render and lint the combined deployment override files in deployment order.
 
-[Unreleased]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.3.0...HEAD
+[Unreleased]: https://github.com/raulstechtips/jenkins-shared-library/compare/2.0.0...HEAD
+[2.0.0]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.3.0...2.0.0
 [1.3.0]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.2.1...1.3.0
 [1.2.1]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.2.0...1.2.1
 [1.2.0]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.1.0...1.2.0
