@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Hotfix: Run `helm-install` on `main` builds, so a `main` build redeploys the service to dev. Release runs still skip it.
+
 ### Fixed
 
 ## [2.0.0] - 2026-12-28

@@ -400,7 +400,7 @@ Put the flags under `pipeline-steps`. `trivy-secret-scan` and `sonarqube` defaul
 | `unit-test` | `runTestCommand` | all | all |
 | `build-docker-image` | `buildDockerImage` | all | all |
 | `helm-package-upload` | `helmPackageUpload` | all | all |
-| `helm-install` | `helmInstall` | all | Never on `main`. Never in a release run. Skipped when `helm-clean-install` is also true. |
+| `helm-install` | `helmInstall` | all | Branch, PR and `main` builds. Never in a release run. Skipped when `helm-clean-install` is also true. |
 | `helm-clean-install` | `helmCleanInstall` | all | Never on `main`. Never in a release run. |
 | `argo-deploy` | `argoDeploy` | all | Only on `main` builds and in release runs. A PR build never deploys. |
 
@@ -463,7 +463,7 @@ After all stages, the build archives `.pipeline/reports/**`.
 8. `Opengrep scan` (`opengrep-scan`).
 9. `Trivy image scan`. Runs with `trivy-scan` when the build has an image digest or the render has images.
 10. `Trivy chart scan`. Runs when `trivy-scan` and `helm-package-upload` are both true.
-11. `Helm clean install` (`helm-clean-install`) or `Helm install` (`helm-install`). Not on `main`, not in a release run. Runs on a pod from the `deployer` template.
+11. `Helm clean install` (`helm-clean-install`) or `Helm install` (`helm-install`). Not in a release run. On `main`, only `Helm install` can run. Runs on a pod from the `deployer` template.
 12. `SecObserve security gate`. Ensures the product exists, imports the reports and checks the current branch or PR gate. Skipped when no applicable scanner produced a report.
 13. `Update chart version`. On every `main` build where `charts/Chart.yaml` exists. It has no flag. Runs `updateChartVersion` (see below).
 14. `Release`. Only in a release run. Runs `releasePipeline.publish`.

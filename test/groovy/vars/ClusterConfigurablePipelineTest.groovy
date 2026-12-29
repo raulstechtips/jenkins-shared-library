@@ -382,10 +382,22 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
     }
 
     @Test
-    void helmInstallOnMainSkipsDeployer() {
+    void helmInstallOnMainRunsOnDeployer() {
         enable('helm-install')
         runPipeline()
-        assertFalse(leafStages().contains('Helm install'))
+        assertEquals('Helm install', callNamed('helmInstall').stage)
+        assertEquals(1, agentEntries().count { it.contains('deployer') })
+        assertJobStatusSuccess()
+    }
+
+    @Test
+    void helmInstallDoesNotRunInRelease() {
+        configText = fixture('jenkins')
+        enable('helm-install')
+        binding.getVariable('params').RELEASE_VERSION = '1.3.0'
+        runPipeline()
+        assertNotNull(callNamed('publish'))
+        assertNull(callNamed('helmInstall'))
         assertFalse(agentEntries().any { it.contains('deployer') })
         assertJobStatusSuccess()
     }

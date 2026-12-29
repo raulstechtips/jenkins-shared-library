@@ -28,7 +28,7 @@ class PipelineSteps implements Serializable {
             needs: 'nonMainBranch']),
         'helm-install': Collections.unmodifiableMap([
             flag: 'helm-install', unlessFlag: 'helm-clean-install',
-            on: Collections.unmodifiableList(['branch', 'pr']), needs: 'nonMainBranch']),
+            on: Collections.unmodifiableList(['branch', 'pr', 'main'])]),
         'argo-deploy': Collections.unmodifiableMap([
             flag: 'argo-deploy', on: Collections.unmodifiableList(['main', 'release'])]),
         'release': Collections.unmodifiableMap([on: Collections.unmodifiableList(['release'])])
