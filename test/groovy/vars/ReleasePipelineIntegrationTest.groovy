@@ -117,6 +117,30 @@ class ReleasePipelineIntegrationTest extends BasePipelineTest {
     }
 
     @Test
+    void nodeReleaseChangesOnlyTheTopLevelPackageVersion() {
+        cfg = [type: 'node', chartPresent: false, releaseVersion: '0.1.0']
+        put('package.json', '{\n  "name": "demo",\n  "version": "0.0.0",\n' +
+            '  "scripts": {\n    "version": "a && b > c"\n  }\n}\n')
+        release.prepare(cfg)
+        release.publish(cfg)
+        assertEquals('{\n  "name": "demo",\n  "version": "0.1.0",\n' +
+            '  "scripts": {\n    "version": "a && b > c"\n  }\n}\n',
+            command(remote, 'git show 0.1.0:package.json'))
+        println 'QA PASS: node release tags the new top-level package version and keeps nested keys'
+    }
+
+    @Test
+    void nodeReleaseAddsAMissingPackageVersion() {
+        cfg = [type: 'node', chartPresent: false, releaseVersion: '0.1.0']
+        put('package.json', '{\n  "name": "demo",\n  "private": true\n}\n')
+        release.prepare(cfg)
+        release.publish(cfg)
+        assertEquals('{\n  "name": "demo",\n  "private": true,\n  "version": "0.1.0"\n}\n',
+            command(remote, 'git show 0.1.0:package.json'))
+        println 'QA PASS: node release adds a missing package version'
+    }
+
+    @Test
     void movedMainRejectsBothReleaseCommitAndTag() {
         release.prepare(cfg)
         command(root, 'git clone ' + ShellQuote.quote(remote.path) + ' competing')
