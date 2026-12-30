@@ -21,8 +21,6 @@ class PipelineSteps implements Serializable {
         'trivy-image-scan': Collections.unmodifiableMap([
             flag: 'trivy-scan', needs: 'imageScanInput']),
         'helm-package-upload': Collections.unmodifiableMap([flag: 'helm-package-upload']),
-        'trivy-chart-scan': Collections.unmodifiableMap([
-            flag: 'trivy-scan', alsoFlag: 'helm-package-upload']),
         'helm-clean-install': Collections.unmodifiableMap([
             flag: 'helm-clean-install', on: Collections.unmodifiableList(['branch', 'pr']),
             needs: 'nonMainBranch']),

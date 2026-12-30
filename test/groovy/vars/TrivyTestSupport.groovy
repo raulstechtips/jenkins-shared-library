@@ -13,11 +13,8 @@ abstract class TrivyTestSupport extends BasePipelineTest {
     List<Map> shells
     List<String> messages
     List<String> reads
-    List<Map> searches
-    Map<String, List<String>> files
     Map<String, String> written
     Set<String> existing
-    List<List> engineCalls
     List<String> logins
     String activeContainer
     boolean credentialsActive
@@ -37,11 +34,8 @@ abstract class TrivyTestSupport extends BasePipelineTest {
         shells = []
         messages = []
         reads = []
-        searches = []
-        files = [:]
         written = [:]
         existing = [] as Set
-        engineCalls = []
         logins = []
         activeContainer = null
         credentialsActive = false
@@ -59,10 +53,6 @@ abstract class TrivyTestSupport extends BasePipelineTest {
             throw new IllegalStateException(message)
         }
         helper.registerAllowedMethod('fileExists', [String]) { String path -> existing.contains(path) }
-        helper.registerAllowedMethod('findFiles', [Map]) { Map args ->
-            searches.add(args)
-            (files[args.glob] ?: []).collect { [path: it, name: it.tokenize('/').last()] }
-        }
         helper.registerAllowedMethod('libraryResource', [String]) { String path ->
             new File('resources/' + path).text
         }
@@ -70,9 +60,6 @@ abstract class TrivyTestSupport extends BasePipelineTest {
         helper.registerAllowedMethod('writeFile', [Map]) { Map args -> written[args.file] = args.text }
         helper.registerAllowedMethod('readFile', [String]) { String path ->
             reads.add(path)
-            if (path == 'charts/Chart.yaml') {
-                return 'name: demo-chart\nversion: 1.0.0\n'
-            }
             assertTrue(path.startsWith('.pipeline/reports/'), path)
             new File("test/resources/fixtures/scan/${reportFixture}.json").text
         }
@@ -86,11 +73,6 @@ abstract class TrivyTestSupport extends BasePipelineTest {
         }
         helper.registerAllowedMethod('withRegistryLogin', [String, Closure]) { String target, Closure body ->
             loadScript('vars/withRegistryLogin.groovy').call(target, body)
-        }
-        helper.registerAllowedMethod('trivyConfigScan', [String, String, Map]) {
-            String target, String label, Map config ->
-                engineCalls.add([target, label, config])
-                loadScript('vars/trivyConfigScan.groovy').call(target, label, config)
         }
         helper.registerAllowedMethod('sh', [String]) { String script -> this.runShell(script) }
         helper.registerAllowedMethod('sh', [Map]) { Map args ->
@@ -151,7 +133,7 @@ abstract class TrivyTestSupport extends BasePipelineTest {
             assertEquals('trivy', it.container)
             assertTrue(it.script.contains('--exit-code 0'))
             assertFalse(it.script.contains('--exit-code 1'))
-            String format = kind == 'image' ? 'cyclonedx' : (kind == 'config' ? 'sarif' : 'json')
+            String format = kind == 'image' ? 'cyclonedx' : 'json'
             assertTrue(it.script.contains('--format ' + format + ' --output '))
             assertTrue(it.script.contains('.pipeline/reports/trivy-'))
             if (kind == 'image') {

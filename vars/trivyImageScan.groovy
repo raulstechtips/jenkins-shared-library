@@ -51,22 +51,22 @@ def call(Map cfg, String builtImageRef) {
 }
 
 /**
- * Lists all distinct image references, including internal dependencies, from the rendered chart.
+ * Lists all distinct image references, including internal dependencies, from the chart rendered with
+ * its default values. The charts/ci and helm-overrides renders are only for the chart tests, so an
+ * image that only they enable is not scanned.
  *
  * @param cfg the loaded config. The method does not read it.
  * @return the image references, or an empty list when nothing was rendered
  */
 List upstreamImages(Map cfg) {
     List upstream = []
-    List rendered = findFiles(glob: '.pipeline/render/*.yaml').collect { it.path }
-    if (!rendered.isEmpty()) {
+    if (fileExists('.pipeline/render/default.yaml')) {
         String images
         container('tools') {
             images = sh(script: 'yq eval-all \'((.. | select(has("image")) | .image), ' +
                 '(.. | select(tag == "!!map") | ' +
                 'select(.apiVersion == "postgresql.cnpg.io/v1" and .kind == "Cluster") | .spec.imageName)) ' +
-                '| select(tag == "!!str")\' ' +
-                rendered.collect { ShellQuote.quote(it) }.join(' '), returnStdout: true)
+                '| select(tag == "!!str")\' .pipeline/render/default.yaml', returnStdout: true)
         }
         images.readLines().each { String line ->
             String ref = line.trim()

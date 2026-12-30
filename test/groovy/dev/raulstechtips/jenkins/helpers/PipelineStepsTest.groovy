@@ -43,11 +43,6 @@ class PipelineStepsTest {
         'helm-package-upload': { Map cfg, Map env ->
             !cfg.skipAll && cfg['pipeline-steps']['helm-package-upload']
         },
-        // Trivy chart scan: old when expression, beforeAgent absent.
-        'trivy-chart-scan': { Map cfg, Map env ->
-            !cfg.skipAll && cfg['pipeline-steps']['trivy-scan'] &&
-                cfg['pipeline-steps']['helm-package-upload']
-        },
         // Helm clean install: old when expression, beforeAgent true.
         'helm-clean-install': { Map cfg, Map env ->
             !cfg.skipAll && cfg['pipeline-steps']['helm-clean-install'] &&
@@ -89,7 +84,6 @@ class PipelineStepsTest {
         'build-docker-image': ['build-docker-image'],
         'trivy-image-scan': ['trivy-scan'],
         'helm-package-upload': ['helm-package-upload'],
-        'trivy-chart-scan': ['trivy-scan', 'helm-package-upload'],
         'helm-clean-install': ['helm-clean-install'],
         'helm-install': ['helm-install', 'helm-clean-install'],
         'argo-deploy': ['argo-deploy']

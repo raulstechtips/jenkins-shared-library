@@ -8,7 +8,7 @@ import dev.raulstechtips.jenkins.helpers.RegistryCatalog
  * It loads project-pipeline-config.yaml as language.type, builds the agent pod with agentPodYaml, and
  * runs the stages that pipeline-steps turns on: checkout and version, chart render, the Trivy
  * secret scan, build, unit test, Helm test, prepared image context transfer, image build,
- * chart package and upload, opengrep scan, SonarQube scan, Trivy image scan, Trivy chart scan,
+ * chart package and upload, opengrep scan, SonarQube scan, Trivy image scan,
  * Helm clean install or Helm install, SecObserve security gate, chart version update, release publication,
  * and Argo deploy. Most stages run on the generic agent merged with the
  * library pod. Image build runs on the builder-medium agent and the Helm installs on the deployer agent.
@@ -86,7 +86,7 @@ def call(Map language) {
                                 echo "Steps for this build (${cfg.buildKind}): " + PipelineSteps.plan(cfg, [
                                     'render', 'trivy-secret-scan', 'build', 'unit-test',
                                     'helm-test', 'build-docker-image', 'helm-package-upload',
-                                    'opengrep-scan', 'sonarqube', 'trivy-image-scan', 'trivy-chart-scan',
+                                    'opengrep-scan', 'sonarqube', 'trivy-image-scan',
                                     'helm-clean-install', 'helm-install', 'release', 'argo-deploy'
                                 ]).join(', ')
                                 if (!cfg.skipAll) {
@@ -217,14 +217,6 @@ def call(Map language) {
                                 }
                                 trivyImageScan(cfg, builtImageRef)
                             }
-                        }
-                    }
-                    stage('Trivy chart scan') {
-                        when {
-                            expression { PipelineSteps.shouldRun(cfg, 'trivy-chart-scan') }
-                        }
-                        steps {
-                            trivyChartScan(cfg)
                         }
                     }
                     stage('Helm clean install') {

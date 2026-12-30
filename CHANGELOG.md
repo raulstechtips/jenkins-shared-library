@@ -11,7 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- [DEVSECOPS-251](https://raulstechtips.atlassian.net/browse/DEVSECOPS-251)
+  - Scan only the chart images that the default `values.yaml` enables. The `charts/ci` and `helm-overrides` renders are now only for `helm-test`.
+
 ### Fixed
+
+### Removed
+
+- [DEVSECOPS-251](https://raulstechtips.atlassian.net/browse/DEVSECOPS-251)
+  - Remove the `Trivy chart scan` stage, `trivyChartScan` and `trivyConfigScan`. SecObserve now gets only image vulnerability reports. A repository without images skips the SecObserve security gate.
 
 ## [2.0.0] - 2026-12-28
 
