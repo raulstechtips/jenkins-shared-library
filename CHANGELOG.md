@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Hotfix: Write the release version to the top-level `version` of the root `package.json` in Node release runs, and add the field when it is missing.
+
 ### Fixed
 
 ## [2.1.0] - 2026-12-30

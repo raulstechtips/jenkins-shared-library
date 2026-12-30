@@ -499,7 +499,7 @@ The same stages as the java pipeline, with these differences:
 - Both commands run inside `withCredentials` with the `github-app` credentials and start with the same git URL rewrite as the python pipeline. So pnpm fetches git dependencies from private GitHub repos, such as `github:raulstechtips/glass-chrome-design-library`, over HTTPS. The token stays in the environment of that one process and is not written to any file.
 - Each command then installs Corepack, because the Node.js image does not include it. It runs `corepack enable` with the shims in `$HOME/.local/bin` and puts that directory first on `PATH`. So `pnpm` is the version in the `packageManager` field of `package.json`. Corepack downloads it on first use. The pnpm store is under `$HOME`, outside the workspace.
 - `Prepare image context` leaves out the root `node_modules` and `.next/cache` instead of `.gradle`. It keeps `.next/standalone`, `.next/static` and `public`.
-- A release run doesn't write `package.json`.
+- A release run writes the version to the top-level `version` of the root `package.json`, and adds the field when it is missing. The packages of a monorepo keep their own versions.
 
 ### infisicalConfigurablePipeline
 
@@ -771,7 +771,7 @@ When there is no release tag, the latest release is `0.0.0`.
 
 The base is the latest release with the minor number increased by one and the patch number set to `0`: `X.(Y+1).0`.
 For example, `0.0.0` gives `0.1.0`, and `1.2.3` gives `1.3.0`.
-The version files (`charts/Chart.yaml` and `gradle.properties`) are not read.
+The version files (`charts/Chart.yaml`, `gradle.properties` and `package.json`) are not read.
 
 The build kind sets the format:
 
@@ -844,7 +844,7 @@ Then `prepare` does these steps on the local clone:
 1. It moves the `[Unreleased]` entries under `## [<v>] - <YYYY-MM-DD>` (UTC date). Empty subsections of that release are removed. `RELEASE_NOTES`, when set, goes directly under that heading, before the subsections. Windows line endings in the notes become LF. Notes with a `#` or `##` heading fail the build.
 2. It adds a new empty `[Unreleased]` section with `### Added`, `### Changed` and `### Fixed`.
 3. It updates the compare links at the bottom. The previous version is the highest `X.Y.Z` tag on `origin`.
-4. It writes `<v>` to `charts/Chart.yaml` when the repo has a chart, and to `gradle.properties` for Java repos. A Java repo with a chart gets both updates. Upstream `appVersion` values are not changed.
+4. It writes `<v>` to `charts/Chart.yaml` when the repo has a chart, to `gradle.properties` for Java repos, and to the root `package.json` for Node repos. A Java or Node repo with a chart gets both updates. Upstream `appVersion` values are not changed.
 5. When `helm-image-tag-path` is configured, it writes `<v>` to that field in `charts/values.yaml`. It does not append a digest.
 
 For a missing changelog, it creates the standard introduction, all three empty Unreleased headings, and a dated release heading with no categories or invented entries. It adds the same release and comparison links as for an existing changelog. It does not invent historical release sections.

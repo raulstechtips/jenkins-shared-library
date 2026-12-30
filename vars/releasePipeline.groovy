@@ -13,7 +13,8 @@ import dev.raulstechtips.jenkins.helpers.ShellQuote
  * because on main it holds the last main build version. It then releases the changelog with
  * ChangelogUpdater, linking it to the highest X.Y.Z tag on origin and adding cfg.releaseNotes under
  * the release heading, sets the new version in the
- * applicable version files (charts/Chart.yaml and, for Java, gradle.properties), and the configured
+ * applicable version files (charts/Chart.yaml, gradle.properties for Java, and the root package.json
+ * for Node, where a missing version is added), and the configured
  * chart image tag. A missing changelog is bootstrapped with an empty dated release.
  * The github-app credentials
  * are used only for git ls-remote, through the environment of that one process, and are never
@@ -71,6 +72,10 @@ void prepare(Map cfg) {
                 writeFile(file: 'gradle.properties',
                     text: replaceGradleVersion(readFile('gradle.properties'), version))
                 releaseFiles.add('gradle.properties')
+            }
+            if (cfg.type == 'node' && fileExists('package.json')) {
+                sh 'yq -i \'.version = strenv(V)\' package.json'
+                releaseFiles.add('package.json')
             }
             if (cfg['helm-image-tag-path']) {
                 withEnv(['YQ_EXPRESSION=' + cfg['helm-image-tag-path'] + ' = strenv(V)']) {

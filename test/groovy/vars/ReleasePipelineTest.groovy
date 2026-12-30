@@ -249,6 +249,28 @@ class ReleasePipelineTest extends BasePipelineTest {
     }
 
     @Test
+    void nodeWritesPackageVersionUsingVersionEnvironment() {
+        cfg.type = 'node'
+        cfg.chartPresent = false
+        files['package.json'] = '{"name": "demo"}\n'
+        step.prepare(cfg)
+        def command = commands.find { it.script.contains('yq -i') }
+        assertNotNull(command)
+        assertEquals('yq -i \'.version = strenv(V)\' package.json', command.script)
+        assertEquals('1.10.0', command.environment.V)
+        assertEquals(['CHANGELOG.md', 'package.json'], cfg.releaseFiles)
+    }
+
+    @Test
+    void nodeWithoutRootPackageJsonReleasesOnlyChangelog() {
+        cfg.type = 'node'
+        cfg.chartPresent = false
+        step.prepare(cfg)
+        assertFalse(commands.any { it.script.contains('yq') })
+        assertEquals(['CHANGELOG.md'], cfg.releaseFiles)
+    }
+
+    @Test
     void chartlessClusterReleasePreparesAndPublishesOnlyChangelog() {
         cfg.chartPresent = false
         files.remove('charts/Chart.yaml')
