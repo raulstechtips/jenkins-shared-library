@@ -467,7 +467,7 @@ After all stages, the build archives `.pipeline/reports/**`.
 8. `Opengrep scan` (`opengrep-scan`).
 9. `SonarQube scan` (`sonarqube`).
 10. `Trivy image scan`. Runs with `trivy-scan` when the build has an image digest or the render has images.
-11. `Helm clean install` (`helm-clean-install`) or `Helm install` (`helm-install`). Not on `main`, not in a release run. Runs on a pod from the `deployer` template.
+11. `Helm clean install` (`helm-clean-install`) or `Helm install` (`helm-install`). Not in a release run. `Helm clean install` does not run on `main`. Runs on a pod from the `deployer` template.
 12. `SecObserve security gate`. Ensures the product exists, imports the reports and checks the current branch or PR gate. Skipped when no applicable scanner produced a report.
 13. `Update chart version`. On every `main` build where `charts/Chart.yaml` exists. It has no flag. Runs `updateChartVersion` (see below).
 14. `Release`. Only in a release run. Runs `releasePipeline.publish`.
