@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Dependency updates
+  - Upgrade `pgsty/mc` from `RELEASE.2026-12-16T00-00-00Z` to `RELEASE.2026-12-26T00-00-00Z`.
+  - Upgrade the `renovate/renovate` image from `45.51.1` to `45.56.2`.
+
 ### Fixed
 
 - Hotfix: Give the Renovate GitHub App token to git in the commands that Renovate starts, so pnpm can update lockfiles that have dependencies from private GitHub repositories.
