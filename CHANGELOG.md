@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Hotfix: Run `helm-install` on `main` builds, so a `main` build redeploys the service to dev. Release runs still skip it.
+
 - [DEVSECOPS-251](https://raulstechtips.atlassian.net/browse/DEVSECOPS-251)
   - Run OpenGrep only when SonarQube imports its report. It no longer runs when `sonarqube` is `false` or in a fork PR.
   - Scan only the chart images that the default `values.yaml` enables. The `charts/ci` and `helm-overrides` renders are now only for `helm-test`.

@@ -14,8 +14,8 @@ import dev.raulstechtips.jenkins.helpers.RegistryCatalog
  * library pod. Image build runs on the builder-medium agent and the Helm installs on the deployer agent.
  * Build and unit test run build-command and test-command in language.container. The image context
  * stash holds the workspace after the build, without language.imageContextExcludes. The Helm installs
- * never run on main or in a release run, and Argo deploy runs only on a main push or in a release
- * run. On a non-PR main build with RELEASE_VERSION empty, when the last commit author is the
+ * never run in a release run, and Helm clean install never runs on main. Argo deploy runs only on a
+ * main push or in a release run. On a non-PR main build with RELEASE_VERSION empty, when the last commit author is the
  * Jenkins bot and the build is not manual, Checkout marks the build NOT_BUILT and skips every stage after
  * Checkout. On every main push where charts/Chart.yaml exists, the chart version update commits the
  * build version to charts/Chart.yaml as the Jenkins bot. Files under .pipeline/reports are archived. The

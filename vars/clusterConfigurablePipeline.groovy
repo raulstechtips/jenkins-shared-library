@@ -11,8 +11,8 @@ import dev.raulstechtips.jenkins.helpers.RegistryCatalog
  * and upload, opengrep scan, SonarQube scan, Trivy image scan, Helm clean install or Helm install,
  * SecObserve security gate, chart version update, release publication, and Argo deploy. Most stages run on the generic agent merged with the library pod. Image
  * build runs on the builder agent and the Helm installs on the deployer agent. Unit test runs
- * test-command in the shell container. The Helm installs never run on main or in a release run, and
- * Argo deploy runs only on a main push or in a release run. On every main push where
+ * test-command in the shell container. The Helm installs never run in a release run, and Helm clean
+ * install never runs on main. Argo deploy runs only on a main push or in a release run. On every main push where
  * charts/Chart.yaml exists, the chart version update commits the build version to
  * charts/Chart.yaml as the Jenkins bot and pushes it to main. It has no pipeline-steps flag. On a non-PR main build with RELEASE_VERSION empty, when the
  * last commit author is the Jenkins bot and the build is not manual, Checkout marks the

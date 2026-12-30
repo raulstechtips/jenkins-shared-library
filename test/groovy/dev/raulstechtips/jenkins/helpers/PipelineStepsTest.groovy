@@ -48,11 +48,10 @@ class PipelineStepsTest {
             !cfg.skipAll && cfg['pipeline-steps']['helm-clean-install'] &&
                 env.BRANCH_NAME != 'main' && !cfg.releaseVersion
         },
-        // Helm install: old when expression, beforeAgent true.
+        // Helm install: also runs on main since the main redeploy hotfix, beforeAgent true.
         'helm-install': { Map cfg, Map env ->
             !cfg.skipAll && cfg['pipeline-steps']['helm-install'] &&
-                !cfg['pipeline-steps']['helm-clean-install'] &&
-                env.BRANCH_NAME != 'main' && !cfg.releaseVersion
+                !cfg['pipeline-steps']['helm-clean-install'] && !cfg.releaseVersion
         },
         // Argo deploy: old when expression, beforeAgent absent.
         'argo-deploy': { Map cfg, Map env ->
@@ -96,7 +95,7 @@ class PipelineStepsTest {
             [kind: 'branch', branch: 'feature/DEVSECOPS-34-x', change: null, release: ''],
             [kind: 'main', branch: 'main', change: null, release: ''],
             [kind: 'pr', branch: 'PR-42', change: '42', release: ''],
-            // The old install condition excludes this PR despite its build kind being pr.
+            // The clean install condition excludes this PR despite its build kind being pr.
             [kind: 'pr', branch: 'main', change: '42', release: ''],
             [kind: 'release', branch: 'main', change: null, release: '1.3.0']
         ]

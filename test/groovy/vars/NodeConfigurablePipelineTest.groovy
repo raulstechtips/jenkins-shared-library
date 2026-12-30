@@ -11,22 +11,22 @@ class NodeConfigurablePipelineTest extends LanguagePipelineTestSupport {
     }
 
     @Test
-    void frontEndConfigOnMainBuildsInNodeContainerAndPublishesChart() {
+    void frontEndConfigOnMainBuildsInNodeContainerPublishesChartAndInstalls() {
         configText = fixture('serenewealth-front-end')
         chartPresent = true
         runPipeline()
 
         assertEquals(['Checkout', 'Render', 'Trivy secret scan', 'Build', 'Unit test',
             'Helm test', 'Prepare image context', 'Build image', 'Package and upload chart',
-            'Opengrep scan', 'SonarQube scan', 'Trivy image scan', 'SecObserve security gate',
-            'Update chart version'], leafStages())
+            'Opengrep scan', 'SonarQube scan', 'Trivy image scan', 'Helm install',
+            'SecObserve security gate', 'Update chart version'], leafStages())
         assertEquals('node', observedConfig.type)
         assertEquals('pnpm install --frozen-lockfile --ignore-scripts && pnpm build', observedConfig['build-command'])
         assertEquals('node', callNamed('runBuildCommand').argument)
         assertEquals('node', callNamed('runTestCommand').argument)
         assertEquals([[name: 'image-context', includes: '**/*',
             excludes: '.git,.git/**,.pipeline/**,node_modules/**,.next/cache/**', useDefaultExcludes: false]], stashes)
-        assertNull(callNamed('helmInstall'))
+        assertNotNull(callNamed('helmInstall'))
         assertJobStatusSuccess()
     }
 
