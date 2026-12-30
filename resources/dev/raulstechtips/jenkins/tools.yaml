@@ -36,9 +36,9 @@ node:
   version: 26.15.1-bookworm
   digest: sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be
 renovate:
-  image: renovate/renovate:45.51.1@sha256:e0205b29b5548fda07b9af9b4326ce3f644c7d899ed8d3bbcbb1aae5e46d456b
-  version: 45.51.1
-  digest: sha256:e0205b29b5548fda07b9af9b4326ce3f644c7d899ed8d3bbcbb1aae5e46d456b
+  image: renovate/renovate:45.56.2@sha256:60480bd7ef0919c07d031180ff98427daf108d2596f5fa15c91bd3bdc44e6f97
+  version: 45.56.2
+  digest: sha256:60480bd7ef0919c07d031180ff98427daf108d2596f5fa15c91bd3bdc44e6f97
 shell:
   image: debian:stable-slim@sha256:09afc6087a444deec19abd798c3329eb75ced50e45e37455e4fe638ef4bc84db
   version: stable-slim
@@ -55,9 +55,9 @@ opengrep:
 # (binary mcli in the archive, installed as mc). The sha256 values are of the exact downloaded tar.gz files;
 # the mc one matches the release checksums file.
 mc:
-  url: https://github.com/pgsty/mc/releases/download/RELEASE.2026-12-16T00-00-00Z/mcli_20261216000000.0.0_linux_amd64.tar.gz
-  version: RELEASE.2026-12-16T00-00-00Z
-  sha256: 9a083bb5a9bd1658b4640f8b4f030654b2eed5332478fca8a4ace08a62ede429
+  url: https://github.com/pgsty/mc/releases/download/RELEASE.2026-12-26T00-00-00Z/mcli_20261226000000.0.0_linux_amd64.tar.gz
+  version: RELEASE.2026-12-26T00-00-00Z
+  sha256: 872266c00d5d0392846d00bc3508fc57d81e16c5b6bfd97ded2168a0c845275a
 infisical:
   url: https://github.com/Infisical/cli/releases/download/v0.46.4/cli_0.46.4_linux_amd64.tar.gz
   version: v0.46.4
