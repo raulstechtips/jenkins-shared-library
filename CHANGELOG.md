@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+### Fixed
+
+## [2.1.0] - 2026-12-30
+
+### Changed
+
 - Hotfix: Run `helm-install` on `main` builds, so a `main` build redeploys the service to dev. Release runs still skip it.
 
 - [DEVSECOPS-251](https://raulstechtips.atlassian.net/browse/DEVSECOPS-251)
@@ -285,7 +291,8 @@ Fixed build caching and minor scanning updates
 - [DEVSECOPS-190](https://raulstechtips.atlassian.net/browse/DEVSECOPS-190)
   - Set the build version in the local chart before direct Helm installation, and render and lint the combined deployment override files in deployment order.
 
-[Unreleased]: https://github.com/raulstechtips/jenkins-shared-library/compare/2.0.0...HEAD
+[Unreleased]: https://github.com/raulstechtips/jenkins-shared-library/compare/2.1.0...HEAD
+[2.1.0]: https://github.com/raulstechtips/jenkins-shared-library/compare/2.0.0...2.1.0
 [2.0.0]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.3.0...2.0.0
 [1.3.0]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.2.1...1.3.0
 [1.2.1]: https://github.com/raulstechtips/jenkins-shared-library/compare/1.2.0...1.2.1
