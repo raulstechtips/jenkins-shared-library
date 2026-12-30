@@ -18,9 +18,9 @@ class PipelineStepsTest {
         'trivy-secret-scan': { Map cfg, Map env ->
             !cfg.skipAll && cfg['pipeline-steps']['trivy-secret-scan']
         },
-        // Opengrep scan: old when expression, beforeAgent absent.
+        // Opengrep scan: also needs sonarqube since DEVSECOPS-251, beforeAgent absent.
         'opengrep-scan': { Map cfg, Map env ->
-            !cfg.skipAll && cfg['pipeline-steps']['opengrep-scan']
+            !cfg.skipAll && cfg['pipeline-steps']['opengrep-scan'] && cfg['pipeline-steps']['sonarqube']
         },
         // Helm test: old when expression, beforeAgent absent.
         'helm-test': { Map cfg, Map env ->
@@ -42,11 +42,6 @@ class PipelineStepsTest {
         // Package and upload chart: old when expression, beforeAgent absent.
         'helm-package-upload': { Map cfg, Map env ->
             !cfg.skipAll && cfg['pipeline-steps']['helm-package-upload']
-        },
-        // Trivy chart scan: old when expression, beforeAgent absent.
-        'trivy-chart-scan': { Map cfg, Map env ->
-            !cfg.skipAll && cfg['pipeline-steps']['trivy-scan'] &&
-                cfg['pipeline-steps']['helm-package-upload']
         },
         // Helm clean install: old when expression, beforeAgent true.
         'helm-clean-install': { Map cfg, Map env ->
@@ -82,14 +77,13 @@ class PipelineStepsTest {
     private static final Map FLAGS = [
         'trivy-secret-scan': ['trivy-secret-scan'],
         'trivy-scan': ['trivy-scan'],
-        'opengrep-scan': ['opengrep-scan'],
+        'opengrep-scan': ['opengrep-scan', 'sonarqube'],
         'build': ['build'],
         'unit-test': ['unit-test'],
         'helm-test': ['helm-test'],
         'build-docker-image': ['build-docker-image'],
         'trivy-image-scan': ['trivy-scan'],
         'helm-package-upload': ['helm-package-upload'],
-        'trivy-chart-scan': ['trivy-scan', 'helm-package-upload'],
         'helm-clean-install': ['helm-clean-install'],
         'helm-install': ['helm-install', 'helm-clean-install'],
         'argo-deploy': ['argo-deploy']
@@ -206,6 +200,15 @@ class PipelineStepsTest {
             cfg['pipeline-steps'].sonarqube = false
             assertFalse(PipelineSteps.shouldRun(cfg, 'sonarqube'), kind)
         }
+    }
+
+    @Test
+    void opengrepSkipsForkPullRequestsBecauseSonarqubeDoesNotImportTheirReport() {
+        Map cfg = [buildKind: 'pr', forkPullRequest: true,
+            'pipeline-steps': ['opengrep-scan': true, sonarqube: true]]
+        assertFalse(PipelineSteps.shouldRun(cfg, 'opengrep-scan'))
+        cfg.forkPullRequest = false
+        assertTrue(PipelineSteps.shouldRun(cfg, 'opengrep-scan'))
     }
 
     @Test

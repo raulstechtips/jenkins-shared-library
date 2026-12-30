@@ -122,7 +122,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
             cfg.releaseVersion ?: '1.2.1-main-0067101-13'
         })
         ['trivySecretScan', 'opengrepScan', 'sonarqubeScan',
-            'helmTest', 'trivyChartScan', 'argoDeploy', 'updateChartVersion',
+            'helmTest', 'argoDeploy', 'updateChartVersion',
             'helmInstall', 'helmCleanInstall'].each { String name ->
             helper.registerAllowedMethod(name, [Map], { Map cfg -> record(name, cfg) })
         }
@@ -170,12 +170,12 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
         runPipeline()
 
         assertEquals(['Checkout', 'Render', 'Trivy secret scan', 'Helm test',
-            'Package and upload chart', 'Opengrep scan', 'SonarQube scan', 'Trivy image scan', 'Trivy chart scan',
+            'Package and upload chart', 'Opengrep scan', 'SonarQube scan', 'Trivy image scan',
             'SecObserve security gate', 'Update chart version', 'Argo deploy'], leafStages())
         assertEquals(['computeVersion', 'renderChart', 'upstreamImages', 'trivySecretScan',
             'helmTest', 'helmPackageUpload', 'opengrepScan', 'sonarqubeScan', 'trivyImageScan',
-            'trivyChartScan', 'secobserveGate', 'updateChartVersion', 'argoDeploy'], calls*.name)
-        assertEquals(4, callNamed('secobserveGate').reportCount)
+            'secobserveGate', 'updateChartVersion', 'argoDeploy'], calls*.name)
+        assertEquals(3, callNamed('secobserveGate').reportCount)
         assertEquals('1.2.1-main-0067101-13', callNamed('updateChartVersion').version)
         assertEquals('cluster', observedConfig.type)
         assertEquals('argocd', observedConfig['project-name'])
@@ -187,13 +187,23 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
             'dev/raulstechtips/jenkins/tools.yaml', 'pipeline', 'checkout'], events)
         assertTrue(helper.callStack.any { it.methodName == 'echo' &&
             it.args[0].toString() == 'Steps for this build (main): render, trivy-secret-scan, helm-test, ' +
-                'helm-package-upload, opengrep-scan, sonarqube, trivy-chart-scan, argo-deploy' })
+                'helm-package-upload, opengrep-scan, sonarqube, argo-deploy' })
         assertAgentStructure()
         assertFalse(agentEntries().any { it.contains('builder') || it.contains('deployer') })
         assertArchive()
         assertJobStatusSuccess()
         println 'ARGOCD-MAIN CALL STACK'
         printCallStack()
+    }
+
+    @Test
+    void forkPullRequestSkipsOpengrep() {
+        binding.getVariable('env').putAll([BRANCH_NAME: 'PR-42', CHANGE_ID: '42',
+            CHANGE_BRANCH: 'feature/DEVSECOPS-251-x', CHANGE_FORK: 'external'])
+        runPipeline()
+        assertNull(callNamed('opengrepScan'))
+        assertNotNull(callNamed('trivyImageScan'))
+        assertJobStatusSuccess()
     }
 
     @Test
@@ -282,7 +292,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
 
         assertEquals(['Checkout', 'Render', 'Trivy secret scan', 'Helm test', 'Unit test',
             'Prepare image context', 'Build image', 'Package and upload chart', 'Opengrep scan',
-            'SonarQube scan', 'Trivy image scan', 'Trivy chart scan', 'SecObserve security gate'], leafStages())
+            'SonarQube scan', 'Trivy image scan', 'SecObserve security gate'], leafStages())
         assertEquals(digest, observedConfig.digest)
         assertNull(callNamed('helmPackageUpload').argument)
         assertEquals('ghcr.io/raulstechtips/jenkins-controller:' + observedConfig.version + '@' + digest,
@@ -570,7 +580,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
         assertAgentStructure()
         assertEquals(['Checkout', 'Render', 'Trivy secret scan', 'Helm test', 'Unit test',
             'Prepare image context', 'Build image', 'Package and upload chart', 'Opengrep scan',
-            'SonarQube scan', 'Trivy image scan', 'Trivy chart scan', 'Helm clean install', 'Helm install',
+            'SonarQube scan', 'Trivy image scan', 'Helm clean install', 'Helm install',
             'SecObserve security gate', 'Update chart version', 'Release', 'Argo deploy'],
             declaration.stages['Pipeline'].stages.keySet() as List)
         assertNotNull(declaration.stages['Pipeline'].post.always)
@@ -592,7 +602,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
             '  security-gate-fail: true\n  pipeline-steps:')
         gateRejected = true
         assertThrows(IllegalArgumentException) { runPipeline() }
-        assertEquals(4, callNamed('secobserveGate').reportCount)
+        assertEquals(3, callNamed('secobserveGate').reportCount)
         assertNotNull(callNamed('buildDockerImage'))
         assertNotNull(callNamed('helmPackageUpload'))
         assertEquals('secobserveGate', calls.last().name)
@@ -634,25 +644,23 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
             '  security-gate-fail: false\n  pipeline-steps:')
         gateRejected = true
         runPipeline()
-        assertEquals(4, callNamed('secobserveGate').reportCount)
+        assertEquals(3, callNamed('secobserveGate').reportCount)
         assertEquals(['secobserveGate', 'updateChartVersion', 'argoDeploy'], calls.takeRight(3)*.name)
         assertJobStatusSuccess()
     }
 
     @Test
-    void imageScanUsesPublishedInventoryAndPreservesExplicitOldTagOverride() {
+    void imageScanUsesPublishedInventory() {
         configText = fixture('jenkins')
         String ownImage = 'ghcr.io/raulstechtips/jenkins-controller:'
-        upstreamImages = [ownImage + 'old-default', ownImage + 'old-override']
-        publishedImages = [ownImage + 'new-published', ownImage + 'old-override']
+        upstreamImages = [ownImage + 'old-default']
+        publishedImages = [ownImage + 'new-published']
         runPipeline()
         List<Map> discoveries = calls.findAll { it.name == 'upstreamImages' }
         assertEquals(['Render', 'Package and upload chart'], discoveries*.stage)
         assertEquals(['Render', 'Package and upload chart'],
             calls.findAll { it.name == 'renderChart' }*.stage)
         assertEquals(publishedImages, callNamed('trivyImageScan').imageInventory)
-        assertFalse(callNamed('trivyImageScan').imageInventory.contains(ownImage + 'old-default'))
-        assertTrue(callNamed('trivyImageScan').imageInventory.contains(ownImage + 'old-override'))
         assertTrue(calls.indexOf(callNamed('helmPackageUpload')) < calls.indexOf(discoveries.last()))
         assertTrue(calls.indexOf(discoveries.last()) < calls.indexOf(callNamed('trivyImageScan')))
         assertJobStatusSuccess()
@@ -678,7 +686,7 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
 
     private void record(String name, Map cfg, String argument = null) {
         observedConfig = cfg
-        if (name in ['trivySecretScan', 'opengrepScan', 'trivyImageScan', 'trivyChartScan']) {
+        if (name in ['trivySecretScan', 'opengrepScan', 'trivyImageScan']) {
             cfg.securityReports << [path: ".pipeline/reports/${name}.json", service: name]
         }
         calls << [name: name, argument: argument, reportCount: cfg.securityReports.size(),

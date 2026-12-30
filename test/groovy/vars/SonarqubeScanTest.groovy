@@ -30,6 +30,7 @@ class SonarqubeScanTest extends BasePipelineTest {
     private List<Map> resolverCalls = []
     private String resolvedKey = 'org:project'
     private IllegalStateException resolverFailure
+    private Map commits
 
     @Override
     @BeforeEach
@@ -45,11 +46,11 @@ class SonarqubeScanTest extends BasePipelineTest {
 set -eu
 {
   printf 'pwd=%s\\n' "$PWD"
-  if test -d .git; then
-    printf 'head=%s\\n' "$(git rev-parse HEAD)"
+  printf 'head=%s\\n' "$(git rev-parse HEAD)"
+  if test "$HAS_BASE" = true; then
     printf 'base=%s\\n' "$(git rev-parse -q --verify refs/remotes/origin/main)"
-    test -f head-only.txt && test ! -e target-only.txt || exit 22
   fi
+  ls -A | sed 's/^/file=/'
   printf 'token=%s\\n' "$SONAR_TOKEN"
   printf 'json=%s\\n' "${SONAR_SCANNER_JSON_PARAMS-unset}"
   printf '%s\\n' "$@"
@@ -107,6 +108,8 @@ exit "$SCANNER_EXIT"
         }
         helper.registerAllowedMethod('sh', [Map]) { Map args -> runStep(args.script as String) }
         helper.registerAllowedMethod('sh', [String]) { String command -> runStep(command) }
+        commits = new ProcessBuilder('/bin/sh', '-c', 'command -v git').start().waitFor() == 0 ?
+            nativeFixture() : portableFixture()
     }
 
     @Test
@@ -118,6 +121,8 @@ sonar.scanner.javaExePath=./repository-script
 sonar.qualitygate.wait=true
 '''
         jenkinsEnv.BRANCH_NAME = 'feature/DEVSECOPS-250'
+        new File(workspace, '.next').mkdir()
+        new File(workspace, '.next/output.js').text = 'build output'
         writeReport()
         Map cfg = ['sonar-host-url': 'https://also-untrusted.invalid', 'sonar-credentials-id': 'override',
             opengrepSarif: false]
@@ -133,7 +138,9 @@ sonar.qualitygate.wait=true
         assertTrue(args.contains('token=fixture-token'))
         assertTrue(args.contains('json=unset'))
         assertFalse(args.any { it.contains('untrusted.invalid') || it.startsWith('-Dsonar.pullrequest.') })
-        assertEquals(workspace.canonicalPath, scanDirectory().canonicalPath)
+        assertTrue(args.contains("head=${commits.merge}".toString()))
+        assertEquals(['head-only.txt', 'source.txt', 'target-only.txt'], scannedFiles())
+        assertFalse(scanDirectory().exists())
         assertFalse(scanSettings().exists())
         assertTrue(sarifArgs().isEmpty(), 'disabled import ignores a stale workspace report')
     }
@@ -150,8 +157,6 @@ sonar.qualitygate.wait=true
     @ParameterizedTest
     @ValueSource(booleans = [true, false])
     void prScansActualHeadAndImportsOnlyWhenOpengrepProducedAReport(boolean produced) {
-        Map commits = new ProcessBuilder('/bin/sh', '-c', 'command -v git').start().waitFor() == 0 ?
-            nativePrFixture() : portablePrFixture()
         new File(workspace, 'other-stage-output').text = 'keep me'
         writeReport()
         jenkinsEnv.putAll(BRANCH_NAME: 'PR-42', CHANGE_ID: '42', CHANGE_BRANCH: 'feature/DEVSECOPS-250',
@@ -166,6 +171,7 @@ sonar.qualitygate.wait=true
             '-Dsonar.pullrequest.key=42', '-Dsonar.pullrequest.branch=feature/DEVSECOPS-250',
             '-Dsonar.pullrequest.base=main', "-Dsonar.scm.revision=${commits.head}".toString()
         ]))
+        assertEquals(['head-only.txt', 'source.txt'], scannedFiles())
         assertFalse(receipt.readLines().any { it.startsWith('-Dsonar.branch.name=') })
         assertEquals(commits.merge, git('rev-parse', 'HEAD'))
         assertEquals('keep me', new File(workspace, 'other-stage-output').text)
@@ -284,7 +290,7 @@ sonar.qualitygate.wait=true
         assertFalse(staged.exists())
     }
 
-    private Map nativePrFixture() {
+    private Map nativeFixture() {
         git('init', '-q', '-b', 'main')
         git('config', 'user.email', 'test@example.invalid')
         git('config', 'user.name', 'Scanner Test')
@@ -301,14 +307,17 @@ sonar.qualitygate.wait=true
         [head: head, base: base, merge: git('rev-parse', 'HEAD')]
     }
 
-    private Map portablePrFixture() {
-        Map commits = [head: 'a' * 40, base: 'b' * 40, merge: 'c' * 40]
+    private Map portableFixture() {
+        Map shas = [head: 'a' * 40, base: 'b' * 40, merge: 'c' * 40]
         File gitDir = new File(workspace, '.git')
-        gitDir.mkdir()
-        new File(gitDir, 'pr-head').text = commits.head + '\n'
-        new File(gitDir, 'pr-base').text = commits.base + '\n'
-        new File(gitDir, 'head-only.txt').text = 'PR file'
-        new File(gitDir, 'HEAD').text = commits.merge + '\n'
+        [(shas.head): ['source.txt', 'head-only.txt'],
+            (shas.merge): ['source.txt', 'head-only.txt', 'target-only.txt']].each { sha, names ->
+            File tree = new File(gitDir, 'tree-' + sha)
+            tree.mkdirs()
+            names.each { String name -> new File(tree, name).text = name }
+        }
+        new File(gitDir, 'pr-base').text = shas.base + '\n'
+        new File(gitDir, 'HEAD').text = shas.merge + '\n'
         // The JDK agent has no Git. Model only the scanner's local fetch and detached checkout.
         File stub = new File(bin, 'git')
         stub.text = '''#!/bin/sh
@@ -320,21 +329,24 @@ case "$1:$2" in
     dest=$2; shift 2
     case "$1" in
       fetch)
-        test "$#" = 7
         test "$2 $3 $4" = '--quiet --no-tags --no-recurse-submodules'
         test "$5" = "$PWD"
-        test "$6" = "$(cat "$5/.git/pr-head")"
-        test "$7" = "$(cat "$5/.git/pr-base"):refs/remotes/origin/main"
-        cp "$5/.git/pr-head" "$dest/.git/FETCH_HEAD"
-        cp "$5/.git/pr-base" "$dest/.git/refs/remotes/origin/main"
-        cp "$5/.git/head-only.txt" "$dest/.git/head-only.txt"
+        revision=$6
+        if test "$revision" = HEAD; then revision=$(cat "$5/.git/HEAD"); fi
+        cp -R "$5/.git/tree-$revision" "$dest/.git/tree"
+        printf '%s\\n' "$revision" > "$dest/.git/FETCH_HEAD"
+        if test "$#" != 6; then
+          test "$#" = 7
+          test "$7" = "$(cat "$5/.git/pr-base"):refs/remotes/origin/main"
+          cp "$5/.git/pr-base" "$dest/.git/refs/remotes/origin/main"
+        fi
         ;;
       -c)
         test "$#" = 6
         test "$2 $3 $4 $5" = 'core.hooksPath=/dev/null checkout --quiet --detach'
-        test "$6" = "$(cat "$dest/.git/FETCH_HEAD")"
-        cp "$dest/.git/head-only.txt" "$dest/head-only.txt"
-        printf '%s\\n' "$6" > "$dest/.git/HEAD"
+        test "$6" = FETCH_HEAD
+        cp "$dest/.git/tree/"* "$dest/"
+        cp "$dest/.git/FETCH_HEAD" "$dest/.git/HEAD"
         ;;
       *) exit 90 ;;
     esac ;;
@@ -344,11 +356,16 @@ case "$1:$2" in
 esac
 '''
         assertTrue(stub.setExecutable(true))
-        commits
+        shas
     }
 
     private void scan(Map cfg = [:]) {
         loadScript('vars/sonarqubeScan.groovy').call(cfg)
+    }
+
+    private List<String> scannedFiles() {
+        receipt.readLines().findAll { it.startsWith('file=') && it != 'file=.git' }
+            .collect { it.substring('file='.length()) }.sort()
     }
 
     private File scanDirectory() {
@@ -368,6 +385,7 @@ esac
             PATH: bin.absolutePath + ':' + System.getenv('PATH'),
             RECEIPT: receipt.absolutePath,
             SCANNER_EXIT: failScan ? '17' : '0',
+            HAS_BASE: (jenkinsEnv.CHANGE_ID != null).toString(),
             SONAR_SCANNER_JSON_PARAMS: '{"sonar.host.url":"https://untrusted.invalid"}'
         ])
         if (credentialActive) {

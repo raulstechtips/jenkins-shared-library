@@ -108,7 +108,7 @@ def call() {
                     }
                     stage('Opengrep scan') {
                         when {
-                            expression { cfg['pipeline-steps']['opengrep-scan'] }
+                            expression { PipelineSteps.shouldRun(cfg, 'opengrep-scan') }
                         }
                         steps {
                             opengrepScan(cfg)

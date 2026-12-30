@@ -1,7 +1,9 @@
 import dev.raulstechtips.jenkins.helpers.ShellQuote
+import dev.raulstechtips.jenkins.helpers.SourceCheckout
 
 /**
- * Submits a branch or same-repository PR analysis from a Jenkins Git checkout.
+ * Submits a branch or same-repository PR analysis from an isolated checkout of the branch commit or
+ * PR head, so build output in the workspace is not analyzed.
  * Resolves the project key separately and does not load repository scanner settings.
  */
 def call(Map cfg) {
@@ -11,8 +13,8 @@ def call(Map cfg) {
     }
 
     String head = 'HEAD'
-    String base = null
     String targetRef = null
+    String baseRefspec = null
     List<String> analysis = []
     String changeId = env.CHANGE_ID
     String branch = changeId ? env.CHANGE_BRANCH : env.BRANCH_NAME
@@ -27,11 +29,12 @@ def call(Map cfg) {
         }
         Map revision = scmRevision()
         head = revision.head
-        base = revision.base
+        String base = revision.base
         if (!(head ==~ /[a-f0-9]{40}/) || !(base ==~ /[a-f0-9]{40}/)) {
             error('SonarQube: missing or invalid PR head or base commit')
         }
         targetRef = "refs/remotes/origin/${target}".toString()
+        baseRefspec = base + ':' + targetRef
         analysis = ["-Dsonar.pullrequest.key=${changeId}".toString(),
             "-Dsonar.pullrequest.branch=${branch}".toString(),
             "-Dsonar.pullrequest.base=${target}".toString(), "-Dsonar.scm.revision=${head}".toString()]
@@ -51,7 +54,7 @@ def call(Map cfg) {
             String prepare = 'set -eu\n' +
                 ': > ' + quotedScratch + '/scanner.properties\n'
             if (importSarif) {
-                // The producer's report is in the original workspace, not the detached PR checkout.
+                // The producer's report is in the original workspace, not the isolated checkout.
                 prepare += 'report=.pipeline/reports/opengrep.sarif\n' +
                     'staged=' + ShellQuote.quote(sarif) + '\n' +
                     'if ! (test ! -L .pipeline && test ! -L .pipeline/reports && test ! -L "$report" &&\n' +
@@ -62,19 +65,8 @@ def call(Map cfg) {
                     '  exit 1\n' +
                     'fi\n'
             }
-            String enter = ''
-            if (changeId) {
-                // Use an independent Git directory and the exact SCM revisions. No remote
-                // credentials, and no checkout, branch changes, or cleanup in the main workspace.
-                String source = quotedScratch + '/source'
-                prepare += 'git init -q ' + source + '\n' +
-                    'git -C ' + source + ' fetch --quiet --no-tags --no-recurse-submodules "$PWD" ' +
-                    ShellQuote.quote(head) + ' ' + ShellQuote.quote(base + ':' + targetRef) + '\n' +
-                    'git -C ' + source + ' -c core.hooksPath=/dev/null checkout --quiet --detach ' +
-                    ShellQuote.quote(head) + '\n'
-                enter = 'cd ' + source + '\n'
-            }
-            sh(prepare)
+            String source = scratch + '/source'
+            sh(prepare + SourceCheckout.commands(source, head, baseRefspec))
 
             String key = sonarqubeProjectKey(cfg)
             if (!(key ==~ /[A-Za-z0-9_.:-]*[A-Za-z_.:-][A-Za-z0-9_.:-]*/) || key.length() > 400) {
@@ -93,7 +85,7 @@ def call(Map cfg) {
             if (importSarif) {
                 args.add('-Dsonar.sarifReportPaths=' + sarif)
             }
-            String command = 'set +x\nset -eu\n' + enter +
+            String command = 'set +x\nset -eu\ncd ' + ShellQuote.quote(source) + '\n' +
                 'unset SONAR_SCANNER_JSON_PARAMS SONARQUBE_SCANNER_PARAMS\n' +
                 'export SONAR_USER_HOME=' + quotedScratch + '/cache\n' +
                 'exec sonar-scanner ' + args.collect { ShellQuote.quote(it) }.join(' ') + '\n'

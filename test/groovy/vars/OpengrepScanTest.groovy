@@ -20,7 +20,7 @@ class OpengrepScanTest extends BasePipelineTest {
     private static final String HEAD = '1234567890abcdef1234567890abcdef12345678'
 
     private List<String> files
-    private List<String> headFiles
+    private List<String> workspaceFiles
     private List<Map> findFilesCalls
     private List<Map> shCalls
     private List<String> libraryResources
@@ -40,7 +40,7 @@ class OpengrepScanTest extends BasePipelineTest {
     void setUp() throws Exception {
         super.setUp()
         files = []
-        headFiles = []
+        workspaceFiles = []
         findFilesCalls = []
         shCalls = []
         libraryResources = []
@@ -66,7 +66,7 @@ class OpengrepScanTest extends BasePipelineTest {
                 "region":{"startLine":1,"endLine":1}}}]}]
           }]
         }'''
-        cfg = [securityReports: [], 'pipeline-steps': [sonarqube: false]]
+        cfg = [securityReports: []]
         scannerFailure = false
 
         helper.registerAllowedMethod('libraryResource', [String]) { String path ->
@@ -86,7 +86,7 @@ class OpengrepScanTest extends BasePipelineTest {
             findFilesCalls << args
             List<Pattern> excludes = splitGlobs(args.excludes as String).collect { globToRegex(it) }
             Pattern include = globToRegex(args.glob as String)
-            (currentDir == SOURCE ? headFiles : files).findAll { String f ->
+            (currentDir == SOURCE ? files : workspaceFiles).findAll { String f ->
                 include.matcher(f).matches() && !excludes.any { it.matcher(f).matches() }
             }.collect { String f -> [path: f, name: f.tokenize('/').last()] } as Object[]
         }
@@ -173,8 +173,23 @@ class OpengrepScanTest extends BasePipelineTest {
     }
 
     private List<String> configValues(String command) {
-        def m = command =~ /--config\s+'([^']*)'/
+        def m = command =~ /--config\s+"[$]workspace"\/'([^']*)'/
         m.collect { it[1] as String }
+    }
+
+    private List<String> downloads() {
+        inContainer('tools')*.script.findAll { it.contains('curl ') }
+    }
+
+    private void assertNothingScanned() {
+        assertTrue(inContainer('shell').isEmpty())
+        assertTrue(downloads().isEmpty())
+        assertTrue(readFiles.isEmpty())
+        assertSourceRemoved()
+    }
+
+    private void assertSourceRemoved() {
+        assertEquals([container: 'tools', script: "rm -rf -- '${SOURCE}'".toString()], shCalls.last())
     }
 
     private List<String> echoes() {
@@ -222,7 +237,7 @@ class OpengrepScanTest extends BasePipelineTest {
 
         scan()
 
-        assertTrue(shCalls.isEmpty(), 'nothing should run when only excluded files exist')
+        assertNothingScanned()
     }
 
     @Test
@@ -241,8 +256,7 @@ class OpengrepScanTest extends BasePipelineTest {
 
         def result = scan(['ERROR'])
 
-        assertTrue(shCalls.isEmpty())
-        assertTrue(readFiles.isEmpty())
+        assertNothingScanned()
         assertTrue(cfg.securityReports.empty)
         assertFalse(cfg.opengrepSarif as boolean)
         assertTrue(echoes().any { it.toLowerCase().contains('no ') && it.toLowerCase().contains('language') },
@@ -256,9 +270,8 @@ class OpengrepScanTest extends BasePipelineTest {
 
         scan()
 
-        List<Map> tools = inContainer('tools')
-        assertEquals(1, tools.size())
-        String script = tools[0].script
+        assertEquals(1, downloads().size())
+        String script = downloads()[0]
         Map toolsYaml = new Yaml().load(toolsText)
         Map rules = new Yaml().load(rulesText)
         String sha = toolsYaml.opengrep.sha256
@@ -271,7 +284,7 @@ class OpengrepScanTest extends BasePipelineTest {
         assertTrue(script.contains("git init '.pipeline/opengrep-rules'"))
         assertTrue(script.contains("git -C '.pipeline/opengrep-rules' fetch --depth 1 '${rules.repo}' '${rules.commit}'".toString()), script)
         assertTrue(script.contains("git -C '.pipeline/opengrep-rules' checkout FETCH_HEAD"))
-        assertTrue(shCalls.indexOf(tools[0]) < shCalls.indexOf(inContainer('shell')[0]), 'tools runs before shell')
+        assertTrue(shCalls*.script.indexOf(script) < shCalls.indexOf(inContainer('shell')[0]), 'tools runs before shell')
     }
 
     @Test
@@ -280,10 +293,11 @@ class OpengrepScanTest extends BasePipelineTest {
 
         scan()
 
-        assertTrue(scanCommand().contains("'.pipeline/bin/opengrep' scan --config '.pipeline/opengrep-rules/bash' " +
-            '--strict --no-error --sarif --output .pipeline/reports/opengrep.sarif --exclude charts --exclude .pipeline .'), scanCommand())
-        assertTrue(scanCommand().contains('mkdir -p .pipeline/home\nHOME="$PWD/.pipeline/home" \'.pipeline/bin/opengrep\' scan'),
-            'the scan needs a writable HOME for the self-unpacking binary: ' + scanCommand())
+        // The scan needs a writable HOME for the self-unpacking binary.
+        assertTrue(scanCommand().contains('mkdir -p .pipeline/home\nworkspace="$PWD"\ncd \'' + SOURCE + '\'\n' +
+            'HOME="$workspace/.pipeline/home" "$workspace"/\'.pipeline/bin/opengrep\' scan ' +
+            '--config "$workspace"/\'.pipeline/opengrep-rules/bash\' --strict --no-error --sarif ' +
+            '--output "$workspace"/' + REPORT + ' --exclude charts --exclude .pipeline .\n'), scanCommand())
         assertTrue(inContainer('tools').every { !it.script.contains('opengrep scan') })
     }
 
@@ -381,50 +395,42 @@ class OpengrepScanTest extends BasePipelineTest {
     }
 
     @Test
-    void sameRepoPrDetectsAndScansOnlyTheExactHeadWithWorkspaceSarif() {
-        jenkinsEnv.CHANGE_ID = '42'
-        cfg['pipeline-steps'].sonarqube = true
-        files = ['merge-only.py']
-        headFiles = ['head-only.sh', 'charts/app/templates/ignored.yaml']
+    void prScansItsExactHeadAndBranchScansTheWorkspaceCommit() {
+        [[change: '42', revision: HEAD], [change: null, revision: 'HEAD']].each { Map build ->
+            setUp()
+            jenkinsEnv.CHANGE_ID = build.change
+            revisionHead = build.change ? HEAD : 'must not be requested'
+            workspaceFiles = ['.next/server/output.js', 'merge-only.py']
+            files = ['committed.sh', 'charts/app/templates/ignored.yaml']
 
-        scan()
+            scan()
 
-        String tools = inContainer('tools')*.script.join('\n')
-        assertTrue(tools.contains('mktemp -d .pipeline/opengrep-source.'))
-        assertTrue(tools.contains("git -C '${SOURCE}' fetch --quiet --no-tags --no-recurse-submodules \"\$PWD\" '${HEAD}'"))
-        assertTrue(tools.contains("checkout --quiet --detach '${HEAD}'"))
-        assertFalse(tools.contains("'${'b' * 40}'"))
-        String command = scanCommand()
-        assertTrue(command.contains("workspace=\"\$PWD\"\ncd '${SOURCE}'\n"))
-        assertEquals(['.pipeline/opengrep-rules/bash'],
-            configValues(command.replace('"$workspace"/', '')))
-        assertTrue(command.contains('--output "$workspace"/' + REPORT + ' --exclude charts --exclude .pipeline .'))
-        assertEquals([REPORT], readFiles)
-        assertEquals(true, cfg.opengrepSarif)
-        assertEquals("rm -rf -- '${SOURCE}'".toString(), shCalls.last().script)
+            String tools = inContainer('tools')*.script.join('\n')
+            assertTrue(tools.contains('mktemp -d .pipeline/opengrep-source.'))
+            assertTrue(tools.contains("git -C '${SOURCE}' fetch --quiet --no-tags --no-recurse-submodules " +
+                "\"\$PWD\" '${build.revision}'\n"), tools)
+            assertEquals(['.pipeline/opengrep-rules/bash'], configValues(scanCommand()))
+            assertEquals([REPORT], readFiles)
+            assertEquals(true, cfg.opengrepSarif)
+            assertSourceRemoved()
+        }
     }
 
     @Test
-    void unsupportedPrHeadSkipsEvenWhenTheMergeContainsSupportedFiles() {
-        jenkinsEnv.CHANGE_ID = '42'
-        cfg['pipeline-steps'].sonarqube = true
+    void unsupportedCommitSkipsEvenWhenTheWorkspaceContainsSupportedFiles() {
         cfg.opengrepSarif = true
-        files = ['merge-only.py']
-        headFiles = ['README.md']
+        workspaceFiles = ['.next/server/output.js']
+        files = ['README.md']
 
         scan()
 
-        assertTrue(inContainer('shell').isEmpty())
-        assertFalse(inContainer('tools').any { it.script.contains('curl ') })
-        assertTrue(readFiles.isEmpty())
+        assertNothingScanned()
         assertFalse(cfg.opengrepSarif as boolean)
-        assertEquals("rm -rf -- '${SOURCE}'".toString(), shCalls.last().script)
     }
 
     @Test
     void invalidPrHeadFailsBeforeRunningGit() {
         jenkinsEnv.CHANGE_ID = '42'
-        cfg['pipeline-steps'].sonarqube = true
         revisionHead = 'HEAD; invalid'
 
         def failure = assertThrows(IllegalArgumentException) { scan() }
@@ -432,22 +438,6 @@ class OpengrepScanTest extends BasePipelineTest {
         assertTrue(failure.message.contains('invalid PR head'))
         assertTrue(shCalls.isEmpty())
         assertFalse(cfg.opengrepSarif as boolean)
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = ['branch', 'fork', 'sonar-disabled'])
-    void scansMainWorkspaceWhenSonarWillNotAnalyzeThePrHead(String build) {
-        jenkinsEnv.CHANGE_ID = build == 'branch' ? null : '42'
-        jenkinsEnv.CHANGE_FORK = build == 'fork' ? 'external' : null
-        cfg['pipeline-steps'].sonarqube = build != 'sonar-disabled'
-        files = ['workspace.py']
-        revisionHead = 'must not be requested'
-
-        scan()
-
-        assertEquals(['.pipeline/opengrep-rules/python'], configValues(scanCommand()))
-        assertEquals(1, inContainer('tools').size())
-        assertEquals(true, cfg.opengrepSarif)
     }
 
     @Test
@@ -481,7 +471,7 @@ class OpengrepScanTest extends BasePipelineTest {
 
         scan()
 
-        assertTrue(scanCommand().contains("--config '.pipeline/opengrep-rules/x y;\$(id)'\\''' --strict"), scanCommand())
+        assertTrue(scanCommand().contains("--config \"\$workspace\"/'.pipeline/opengrep-rules/x y;\$(id)'\\''' --strict"), scanCommand())
     }
 
     @Test
@@ -493,7 +483,7 @@ class OpengrepScanTest extends BasePipelineTest {
 
         scan()
 
-        String script = inContainer('tools')[0].script
+        String script = downloads()[0]
         assertTrue(script.contains("'https://e.com/a b;\$(id)'"), script)
         assertTrue(script.contains("'https://e.com/r;\$(id)'\\''.git'"), script)
     }

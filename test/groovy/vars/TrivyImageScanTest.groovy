@@ -15,15 +15,15 @@ class TrivyImageScanTest extends TrivyTestSupport {
 
     @Test
     @Tag('release-integration')
-    void discoversCnpgPostgresWithContainerImagesUsingRealYq() {
-        String fixture = 'test/resources/fixtures/scan/trivy-vars/cnpg.yaml'
-        files['.pipeline/render/*.yaml'] = [fixture]
-        helper.registerAllowedMethod('sh', [Map]) { Map args ->
-            Process process = new ProcessBuilder('/bin/sh', '-c', args.script.toString()).start()
-            assertTrue(process.waitFor(10, TimeUnit.SECONDS), 'image discovery did not exit')
-            assertEquals(0, process.exitValue(), process.errorStream.getText('UTF-8'))
-            process.inputStream.getText('UTF-8')
-        }
+    void discoversCnpgPostgresAndContainerImagesOnlyInTheDefaultRenderUsingRealYq() {
+        File renders = new File(sourceWorkspace, '.pipeline/render')
+        assertTrue(renders.mkdirs())
+        new File(renders, 'default.yaml').text =
+            new File('test/resources/fixtures/scan/trivy-vars/cnpg.yaml').text
+        new File(renders, 'ci-all-on-values.yaml').text = 'image: example/ci-only:1\n'
+        new File(renders, 'deployment.yaml').text = 'image: example/override-only:1\n'
+        existing.add('.pipeline/render/default.yaml')
+        helper.registerAllowedMethod('sh', [Map]) { Map args -> sourceShell(args.script.toString()) }
         def scanner = loadScript('vars/trivyImageScan.groovy')
 
         cfg.upstreamImages = scanner.upstreamImages(cfg)
@@ -42,7 +42,7 @@ class TrivyImageScanTest extends TrivyTestSupport {
 
     @Test
     void retainsInternalDependenciesAndUsesMatchingRegistryCredentials() {
-        files['.pipeline/render/*.yaml'] = ['.pipeline/render/default.yaml']
+        existing.add('.pipeline/render/default.yaml')
 
         loadScript('vars/trivyImageScan.groovy').call(cfg, null)
 
@@ -58,8 +58,8 @@ class TrivyImageScanTest extends TrivyTestSupport {
     }
 
     @Test
-    void discoveryCachesAllDistinctReferencesWithoutScanning() {
-        files['.pipeline/render/*.yaml'] = ['.pipeline/render/default.yaml']
+    void discoveryCachesAllDistinctReferencesOfTheDefaultRenderWithoutScanning() {
+        existing.add('.pipeline/render/default.yaml')
         def scanner = loadScript('vars/trivyImageScan.groovy')
 
         cfg.upstreamImages = scanner.upstreamImages(cfg)
@@ -69,8 +69,9 @@ class TrivyImageScanTest extends TrivyTestSupport {
         assertTrue(scans('image').empty)
         scanner.call(cfg, builtRef())
 
-        assertEquals(1, searches.size())
-        assertEquals(1, shells.count { it.script.startsWith('yq eval-all') })
+        List<Map> discoveries = shells.findAll { it.script.startsWith('yq eval-all') }
+        assertEquals(1, discoveries.size())
+        assertTrue(discoveries[0].script.endsWith("' .pipeline/render/default.yaml"), discoveries[0].script)
         assertScanCommands('image', 5)
     }
 
@@ -278,7 +279,7 @@ image: example/service:1
     @CsvSource(['false,false', 'true,false', 'false,true', 'true,true'])
     void honorsIgnoreFilesForBuiltAndChartImages(boolean yaml, boolean plain) {
         setIgnore(yaml, plain)
-        files['.pipeline/render/*.yaml'] = ['.pipeline/render/default.yaml']
+        existing.add('.pipeline/render/default.yaml')
         loadScript('vars/trivyImageScan.groovy').call(cfg, builtRef())
         assertScanCommands('image', 5)
         assertIgnore('image', yaml, plain)
@@ -287,9 +288,8 @@ image: example/service:1
     @Test
     void cachedEmptyInventoryDoesNotRediscoverImages() {
         cfg.upstreamImages = []
-        files['.pipeline/render/*.yaml'] = ['.pipeline/render/default.yaml']
+        existing.add('.pipeline/render/default.yaml')
         loadScript('vars/trivyImageScan.groovy').call(cfg, null)
-        assertTrue(searches.empty)
         assertTrue(shells.empty)
         assertTrue(cfg.securityReports.empty)
     }
@@ -300,19 +300,17 @@ image: example/service:1
         scanner.call(cfg, null)
         assertTrue(shells.empty)
         renderFixture = 'empty.yaml'
-        files['.pipeline/render/*.yaml'] = ['.pipeline/render/default.yaml']
+        existing.add('.pipeline/render/default.yaml')
         scanner.call(cfg, null)
         assertTrue(scans('image').empty)
         assertTrue(cfg.securityReports.empty)
     }
 
     @Test
-    void toolOutputAndRenderPathsRemainInertAndReportsCannotCollide() {
+    void toolOutputRemainsInertAndReportsCannotCollide() {
         renderFixture = 'hostile.yaml'
-        String path = ".pipeline/render/name'; \$(touch injected).yaml"
-        files['.pipeline/render/*.yaml'] = [path]
+        existing.add('.pipeline/render/default.yaml')
         loadScript('vars/trivyImageScan.groovy').call(cfg, null)
-        assertTrue(shells[0].script.endsWith("'" + path.replace("'", "'\\''") + "'"))
         assertScanCommands('image', 4)
         assertEquals("example/service:tag'; \$(touch injected)", shellArguments(scans('image')[0].script).last())
         cfg.securityReports.each {

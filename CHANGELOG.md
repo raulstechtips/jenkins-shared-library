@@ -11,7 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- [DEVSECOPS-251](https://raulstechtips.atlassian.net/browse/DEVSECOPS-251)
+  - Run OpenGrep only when SonarQube imports its report. It no longer runs when `sonarqube` is `false` or in a fork PR.
+  - Scan only the chart images that the default `values.yaml` enables. The `charts/ci` and `helm-overrides` renders are now only for `helm-test`.
+
 ### Fixed
+
+- [DEVSECOPS-251](https://raulstechtips.atlassian.net/browse/DEVSECOPS-251)
+  - Scan a separate checkout of the commit with OpenGrep and SonarQube on branch builds, as on PR builds. OpenGrep scanned the `.next` build output of `serenewealth-front-end`, and its rule timeouts failed the build.
+
+### Removed
+
+- [DEVSECOPS-251](https://raulstechtips.atlassian.net/browse/DEVSECOPS-251)
+  - Remove the `Trivy chart scan` stage, `trivyChartScan` and `trivyConfigScan`. SecObserve now gets only image vulnerability reports. A repository without images skips the SecObserve security gate.
 
 ## [2.0.0] - 2026-12-28
 
