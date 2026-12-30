@@ -57,6 +57,11 @@ If Renovate cannot read that file, it stops with an error and opens no PRs witho
 A repository adds a `renovate.json` only for its own rules, which come after the shared rules, or to
 turn Renovate off with `"enabled": false`. It does not need an `extends` for the shared rules.
 
+Renovate does not give its token to every package manager. `customEnvVariables` in `config.json`
+makes git use the token for all GitHub URLs in the commands that Renovate starts, so pnpm can update a
+lockfile that has a dependency from a private GitHub repo. The Renovate GitHub App installation must
+include that repo.
+
 The `renovate.json` of this repository reads `tools.yaml`. `groovy-all` gets only patch updates, because
 the Jenkins controller runs Groovy 2.4. `eclipse-temurin` gets no major updates and stays on
 Java 21, because the Java 25 image has no `curl`, which the tests need. `mc` has its own
