@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Hotfix: Give the Renovate GitHub App token to git in the commands that Renovate starts, so pnpm can update lockfiles that have dependencies from private GitHub repositories.
+
 ## [2.1.1] - 2026-12-30
 
 ### Changed

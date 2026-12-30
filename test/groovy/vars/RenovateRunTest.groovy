@@ -4,10 +4,16 @@ import com.lesfurets.jenkins.unit.BasePipelineTest
 import groovy.json.JsonSlurper
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+
+import java.util.concurrent.TimeUnit
 
 import static org.junit.jupiter.api.Assertions.*
 
 class RenovateRunTest extends BasePipelineTest {
+    @TempDir
+    public File directory
+
     private Map<String, String> files
     private List<Map> commands
     private List<String> environment
@@ -48,8 +54,9 @@ class RenovateRunTest extends BasePipelineTest {
     @Test
     void dryRunSetsTheFullDryRunMode() {
         loadScript('vars/renovateRun.groovy').call(true)
-        assertEquals([[text: 'renovate', container: 'renovate', credentials: true,
-            environment: ['RENOVATE_CONFIG_FILE=/home/jenkins/agent/renovate/config.json', 'RENOVATE_DRY_RUN=full']]], commands)
+        assertEquals([[container: 'renovate', credentials: true,
+            environment: ['RENOVATE_CONFIG_FILE=/home/jenkins/agent/renovate/config.json', 'RENOVATE_DRY_RUN=full']]],
+            commands.collect { it.subMap(['container', 'credentials', 'environment']) })
     }
 
     @Test
@@ -64,6 +71,38 @@ class RenovateRunTest extends BasePipelineTest {
         loadScript('vars/renovateRun.groovy').call(null)
         assertTrue(commands[0].environment.contains('RENOVATE_DRY_RUN=full'))
         assertEquals('Dry run', binding.getVariable('currentBuild').description)
+    }
+
+    // Runs the real script with a renovate stub that prints the secrets it receives.
+    @Test
+    void tokenReachesTheGitCallsOfPackageManagersAsARenovateSecret() {
+        loadScript('vars/renovateRun.groovy').call(false)
+        File renovate = new File(directory, 'renovate')
+        renovate.text = '#!/bin/sh\nprintf %s "$RENOVATE_SECRETS"\n'
+        assertTrue(renovate.setExecutable(true))
+        File output = new File(directory, 'output')
+        ProcessBuilder builder = new ProcessBuilder('/bin/sh', '-xec', commands[0].text as String)
+        builder.environment().put('PATH', directory.path + ':' + System.getenv('PATH'))
+        builder.environment().put('RENOVATE_TOKEN', 'test-token')
+        builder.redirectError(new File(directory, 'trace'))
+        builder.redirectOutput(output)
+        Process process = builder.start()
+        if (!process.waitFor(10, TimeUnit.SECONDS)) {
+            process.destroyForcibly()
+            fail('renovate script timed out')
+        }
+        assertEquals(0, process.exitValue())
+        assertEquals([GITHUB_TOKEN: 'test-token'], new JsonSlurper().parseText(output.text))
+        assertFalse(new File(directory, 'trace').text.contains('test-token'))
+
+        Map git = new JsonSlurper().parseText(files['/home/jenkins/agent/renovate/config.json']).customEnvVariables as Map
+        int count = git.GIT_CONFIG_COUNT as int
+        assertEquals(['https://github.com/', 'git@github.com:', 'ssh://git@github.com/'],
+            (0..<count).collect { git["GIT_CONFIG_VALUE_${it}".toString()] })
+        (0..<count).each {
+            assertEquals('url.https://x-access-token:{{ secrets.GITHUB_TOKEN }}@github.com/.insteadOf',
+                git["GIT_CONFIG_KEY_${it}".toString()])
+        }
     }
 
     @Test
