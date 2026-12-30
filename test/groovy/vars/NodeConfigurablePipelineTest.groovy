@@ -18,8 +18,8 @@ class NodeConfigurablePipelineTest extends LanguagePipelineTestSupport {
 
         assertEquals(['Checkout', 'Render', 'Trivy secret scan', 'Build', 'Unit test',
             'Helm test', 'Prepare image context', 'Build image', 'Package and upload chart',
-            'Opengrep scan', 'SonarQube scan', 'Trivy image scan', 'Trivy chart scan', 'Helm install',
-            'SecObserve security gate', 'Update chart version'], leafStages())
+            'Opengrep scan', 'SonarQube scan', 'Trivy image scan', 'SecObserve security gate',
+            'Helm install', 'Update chart version'], leafStages())
         assertEquals('node', observedConfig.type)
         assertEquals('pnpm install --frozen-lockfile --ignore-scripts && pnpm build', observedConfig['build-command'])
         assertEquals('node', callNamed('runBuildCommand').argument)

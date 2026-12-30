@@ -89,7 +89,7 @@ abstract class LanguagePipelineTestSupport extends DeclarativePipelineTest {
             '0.1.0-main-0067101-13'
         })
         ['renderChart', 'trivySecretScan', 'opengrepScan', 'sonarqubeScan',
-            'helmTest', 'trivyChartScan', 'argoDeploy', 'updateChartVersion',
+            'helmTest', 'argoDeploy', 'updateChartVersion',
             'helmPackageUpload', 'helmInstall', 'helmCleanInstall'].each { String name ->
             helper.registerAllowedMethod(name, [Map], { Map cfg -> record(name, cfg) })
         }
@@ -122,7 +122,7 @@ abstract class LanguagePipelineTestSupport extends DeclarativePipelineTest {
 
     protected void record(String name, Map cfg, String argument = null) {
         observedConfig = cfg
-        if (name in ['trivySecretScan', 'opengrepScan', 'trivyImageScan', 'trivyChartScan']) {
+        if (name in ['trivySecretScan', 'opengrepScan', 'trivyImageScan']) {
             cfg.securityReports << [path: ".pipeline/reports/${name}.json", service: name]
         }
         calls << [name: name, argument: argument, reportCount: cfg.securityReports.size(), type: cfg.type, stage: leafStages().last()]

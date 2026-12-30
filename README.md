@@ -393,9 +393,9 @@ Put the flags under `pipeline-steps`. `trivy-secret-scan` and `sonarqube` defaul
 | (none, when `charts/Chart.yaml` exists) | `renderChart` | all | all |
 | `helm-test` | `helmTest`, which runs `helmDependencyBuild`, `helmLint`, `helmUnitTest` and `kubeconformCheck` | all | all |
 | `trivy-secret-scan` | `trivySecretScan`, early. **`true` by default.** Set it to `false` for a repo that you do not own, where test fixtures contain keys. | all | all |
-| `trivy-scan` | `trivyImageScan` and `trivyChartScan` after publication | all | all |
-| `opengrep-scan` | Run OpenGrep once. The following SonarQube stage imports its validated SARIF report. | all | all |
-| `sonarqube` | Submit analysis to production SonarQube. Set to `false` to skip it. This is independent of OpenGrep. | all | branch and PR builds |
+| `trivy-scan` | `trivyImageScan` after publication | all | all |
+| `opengrep-scan` | Run OpenGrep once. The following SonarQube stage imports its validated SARIF report. Skipped when `sonarqube` is `false`, because the report has no other destination. | all | branch and PR builds, but not fork PRs |
+| `sonarqube` | Submit analysis to production SonarQube. Set to `false` to skip it and OpenGrep. | all | branch and PR builds |
 | `build` | `runBuildCommand` | java, python, node | all |
 | `unit-test` | `runTestCommand` | all | all |
 | `build-docker-image` | `buildDockerImage` | all | all |
@@ -403,6 +403,10 @@ Put the flags under `pipeline-steps`. `trivy-secret-scan` and `sonarqube` defaul
 | `helm-install` | `helmInstall` | all | Branch, PR and `main` builds. Never in a release run. Skipped when `helm-clean-install` is also true. |
 | `helm-clean-install` | `helmCleanInstall` | all | Never on `main`. Never in a release run. |
 | `argo-deploy` | `argoDeploy` | all | Only on `main` builds and in release runs. A PR build never deploys. |
+
+OpenGrep and SonarQube scan a separate checkout of the branch commit or PR head. So they
+do not scan build output in the workspace, such as `.next`. SonarQube analyzes the Helm
+chart in the repository with its default `values.yaml`.
 
 SonarQube uses the GitHub repository from the Jenkins checkout to find the bound
 project. No `sonar-project.properties` file is required. Fork PRs skip before
@@ -454,16 +458,16 @@ After all stages, the build archives `.pipeline/reports/**`.
 ### clusterConfigurablePipeline
 
 1. `Checkout`. Runs `checkout scm`. Then it applies the bot-commit skip rule (see below). Else it calculates the version, sets it as the build name, and runs `releasePipeline.prepare` in a release run.
-2. `Render`. Runs when `charts/Chart.yaml` exists. Runs `renderChart`. With `trivy-scan`, it also collects the upstream images from the render.
+2. `Render`. Runs when `charts/Chart.yaml` exists. Runs `renderChart`. With `trivy-scan`, it also collects the upstream images from the render with the default values.
 3. `Trivy secret scan` (`trivy-secret-scan`). This is a separate early stage. Any secret finding fails the build.
 4. `Helm test` (`helm-test`).
 5. `Unit test` (`unit-test`). Runs in the `shell` container before image publication.
 6. `Prepare image context`, then `Build image` (`build-docker-image`). Stashes the prepared files and build outputs on the main pod, then restores them on a pod from the `builder` template.
 7. `Package and upload chart` (`helm-package-upload`).
 8. `Opengrep scan` (`opengrep-scan`).
-9. `Trivy image scan`. Runs with `trivy-scan` when the build has an image digest or the render has images.
-10. `Trivy chart scan`. Runs when `trivy-scan` and `helm-package-upload` are both true.
-11. `Helm clean install` (`helm-clean-install`) or `Helm install` (`helm-install`). Not in a release run. On `main`, only `Helm install` can run. Runs on a pod from the `deployer` template.
+9. `SonarQube scan` (`sonarqube`).
+10. `Trivy image scan`. Runs with `trivy-scan` when the build has an image digest or the render has images.
+11. `Helm clean install` (`helm-clean-install`) or `Helm install` (`helm-install`). Not on `main`, not in a release run. Runs on a pod from the `deployer` template.
 12. `SecObserve security gate`. Ensures the product exists, imports the reports and checks the current branch or PR gate. Skipped when no applicable scanner produced a report.
 13. `Update chart version`. On every `main` build where `charts/Chart.yaml` exists. It has no flag. Runs `updateChartVersion` (see below).
 14. `Release`. Only in a release run. Runs `releasePipeline.publish`.
@@ -476,7 +480,7 @@ After all stages, the build archives `.pipeline/reports/**`.
 3. `Trivy secret scan` (`trivy-secret-scan`), as a separate early stage.
 4. `Build` (`build`). Runs `build-command` in the `jdk` container.
 5. `Unit test` (`unit-test`). Runs `test-command` in the `jdk` container.
-6. `Helm test`, `Prepare image context`, `Build image`, `Package and upload chart`, `Opengrep scan`, `Trivy image scan`, `Trivy chart scan`, `Helm clean install` or `Helm install`, `SecObserve security gate`, `Update chart version`, `Release`, then `Argo deploy`. These have the same rules as in the cluster pipeline.
+6. `Helm test`, `Prepare image context`, `Build image`, `Package and upload chart`, `Opengrep scan`, `SonarQube scan`, `Trivy image scan`, `Helm clean install` or `Helm install`, `SecObserve security gate`, `Update chart version`, `Release`, then `Argo deploy`. These have the same rules as in the cluster pipeline.
 
 ### pythonConfigurablePipeline
 
@@ -546,7 +550,7 @@ is accepted. The build times out after 15 minutes and builds do not run concurre
 The `Trivy image scan` stage scans images from these inputs:
 
 - the digest of an image that this build pushed,
-- upstream images in the rendered chart, and
+- upstream images in the chart rendered with its default `values.yaml`, and
 - image references in the checkout files listed in `trivy-image-sources`.
 
 When there are no scan targets and no configured sources, the stage is skipped.
@@ -568,8 +572,9 @@ Chart image discovery includes internal dependencies, container `image` fields, 
 The scanner skips images already scanned,
 not every image under an organization registry prefix.
 When chart publication updates `helm-image-tag-path`, the pipeline renders the chart again
-and refreshes its image list before scanning. Explicit old-tag references in CI overrides
-remain separate scan targets.
+and refreshes its image list before scanning. The `charts/ci/*-values.yaml` and
+`helm-overrides` renders are only for `helm-test`, so an image that only they enable is
+not scanned.
 
 The image scan leaves out findings that have no fixed version (`--ignore-unfixed`).
 It also applies VEX repositories (`--vex repo`). Trivy uses the first repository that has a
@@ -599,9 +604,8 @@ the reports, then read the current branch's gate. It never resets an existing pr
 Branch records and PR records are separate, so a PR import cannot replace main's findings.
 The stage reads the branch gate rather than the product's default-branch result.
 Records are named `branch:<BRANCH_NAME>` or `pr:<CHANGE_ID>`.
-Image reports use CycloneDX; chart configuration reports use SARIF. The gate does not
-upload OpenGrep reports. If SonarQube is disabled, OpenGrep still runs when enabled,
-but its report is not sent to either dashboard.
+SecObserve gets only image vulnerability reports, in CycloneDX. The gate does not
+upload OpenGrep reports.
 Each report source has a stable service name and upload filename so a later import can
 resolve findings from the previous scan without replacing another source's findings.
 
@@ -916,7 +920,7 @@ Follow these code rules:
 
 - Keep `src/` classes pure. They don't call Jenkins steps, and they implement `Serializable`.
 - Use only Groovy 2.4 syntax.
-- A step var doesn't call another step var. The pipelines, `helmTest`, `withRegistryLogin` and `trivyConfigScan` are the exceptions.
+- A step var doesn't call another step var. The pipelines, `helmTest` and `withRegistryLogin` are the exceptions.
 
 ### Quoting rule
 
