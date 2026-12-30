@@ -380,6 +380,16 @@ class JavaConfigurablePipelineTest extends DeclarativePipelineTest {
     }
 
     @Test
+    void forkPullRequestSkipsOpengrep() {
+        binding.getVariable('env').putAll([BRANCH_NAME: 'PR-42', CHANGE_ID: '42',
+            CHANGE_BRANCH: 'feature/DEVSECOPS-251-x', CHANGE_FORK: 'external'])
+        runPipeline()
+        assertNull(callNamed('opengrepScan'))
+        assertNotNull(callNamed('runTestCommand'))
+        assertJobStatusSuccess()
+    }
+
+    @Test
     void deliveryStagesRunAfterJavaTestsAndPropagateImageDigest() {
         deliveryConfig()
         featureBranch()

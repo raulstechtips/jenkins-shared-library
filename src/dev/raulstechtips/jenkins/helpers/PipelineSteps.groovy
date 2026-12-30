@@ -12,7 +12,9 @@ class PipelineSteps implements Serializable {
         'render': Collections.unmodifiableMap([needs: 'chartPresent']),
         'trivy-secret-scan': Collections.unmodifiableMap([flag: 'trivy-secret-scan']),
         'trivy-scan': Collections.unmodifiableMap([flag: 'trivy-scan']),
-        'opengrep-scan': Collections.unmodifiableMap([flag: 'opengrep-scan']),
+        // SonarQube is the only destination of the OpenGrep report, and it skips fork PRs.
+        'opengrep-scan': Collections.unmodifiableMap([
+            flag: 'opengrep-scan', alsoFlag: 'sonarqube', needs: 'sameRepository']),
         'sonarqube': Collections.unmodifiableMap([flag: 'sonarqube']),
         'build': Collections.unmodifiableMap([flag: 'build']),
         'unit-test': Collections.unmodifiableMap([flag: 'unit-test']),
@@ -56,7 +58,7 @@ class PipelineSteps implements Serializable {
      * skipAll disables every known step. nonMainBranch retains the original BRANCH_NAME
      * check even when a PR build reports main as its branch name.
      *
-     * @param cfg loaded config with buildKind and nonMainBranch set by the pipeline
+     * @param cfg loaded config with buildKind, nonMainBranch and forkPullRequest set by the pipeline
      * @param step id in RULES
      * @return whether the step can run with the values currently in cfg
      * @throws IllegalArgumentException when step is not in RULES
@@ -90,6 +92,8 @@ class PipelineSteps implements Serializable {
                 return cfg.chartPresent as boolean
             case 'nonMainBranch':
                 return cfg.nonMainBranch as boolean
+            case 'sameRepository':
+                return !cfg.forkPullRequest
             default:
                 return true
         }

@@ -197,6 +197,16 @@ class ClusterConfigurablePipelineTest extends DeclarativePipelineTest {
     }
 
     @Test
+    void forkPullRequestSkipsOpengrep() {
+        binding.getVariable('env').putAll([BRANCH_NAME: 'PR-42', CHANGE_ID: '42',
+            CHANGE_BRANCH: 'feature/DEVSECOPS-251-x', CHANGE_FORK: 'external'])
+        runPipeline()
+        assertNull(callNamed('opengrepScan'))
+        assertNotNull(callNamed('trivyImageScan'))
+        assertJobStatusSuccess()
+    }
+
+    @Test
     void botCommitSkipsEveryLaterStageAndMarksNotBuilt() {
         configText = fixture('jenkins')
         enable('helm-install', 'helm-clean-install')

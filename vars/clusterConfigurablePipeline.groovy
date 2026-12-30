@@ -37,6 +37,7 @@ def call() {
 
     cfg.buildKind = PipelineSteps.buildKind(env.BRANCH_NAME, env.CHANGE_ID, cfg.releaseVersion)
     cfg.nonMainBranch = env.BRANCH_NAME != 'main'
+    cfg.forkPullRequest = env.CHANGE_FORK as boolean
 
     pipeline {
         agent none

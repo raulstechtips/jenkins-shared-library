@@ -394,8 +394,8 @@ Put the flags under `pipeline-steps`. `trivy-secret-scan` and `sonarqube` defaul
 | `helm-test` | `helmTest`, which runs `helmDependencyBuild`, `helmLint`, `helmUnitTest` and `kubeconformCheck` | all | all |
 | `trivy-secret-scan` | `trivySecretScan`, early. **`true` by default.** Set it to `false` for a repo that you do not own, where test fixtures contain keys. | all | all |
 | `trivy-scan` | `trivyImageScan` after publication | all | all |
-| `opengrep-scan` | Run OpenGrep once. The following SonarQube stage imports its validated SARIF report. | all | all |
-| `sonarqube` | Submit analysis to production SonarQube. Set to `false` to skip it. This is independent of OpenGrep. | all | branch and PR builds |
+| `opengrep-scan` | Run OpenGrep once. The following SonarQube stage imports its validated SARIF report. Skipped when `sonarqube` is `false`, because the report has no other destination. | all | branch and PR builds, but not fork PRs |
+| `sonarqube` | Submit analysis to production SonarQube. Set to `false` to skip it and OpenGrep. | all | branch and PR builds |
 | `build` | `runBuildCommand` | java, python, node | all |
 | `unit-test` | `runTestCommand` | all | all |
 | `build-docker-image` | `buildDockerImage` | all | all |
@@ -403,6 +403,10 @@ Put the flags under `pipeline-steps`. `trivy-secret-scan` and `sonarqube` defaul
 | `helm-install` | `helmInstall` | all | Never on `main`. Never in a release run. Skipped when `helm-clean-install` is also true. |
 | `helm-clean-install` | `helmCleanInstall` | all | Never on `main`. Never in a release run. |
 | `argo-deploy` | `argoDeploy` | all | Only on `main` builds and in release runs. A PR build never deploys. |
+
+OpenGrep and SonarQube scan a separate checkout of the branch commit or PR head. So they
+do not scan build output in the workspace, such as `.next`. SonarQube analyzes the Helm
+chart in the repository with its default `values.yaml`.
 
 SonarQube uses the GitHub repository from the Jenkins checkout to find the bound
 project. No `sonar-project.properties` file is required. Fork PRs skip before
@@ -601,8 +605,7 @@ Branch records and PR records are separate, so a PR import cannot replace main's
 The stage reads the branch gate rather than the product's default-branch result.
 Records are named `branch:<BRANCH_NAME>` or `pr:<CHANGE_ID>`.
 SecObserve gets only image vulnerability reports, in CycloneDX. The gate does not
-upload OpenGrep reports. If SonarQube is disabled, OpenGrep still runs when enabled,
-but its report is not sent to either dashboard.
+upload OpenGrep reports.
 Each report source has a stable service name and upload filename so a later import can
 resolve findings from the previous scan without replacing another source's findings.
 

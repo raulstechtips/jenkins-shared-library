@@ -1,19 +1,19 @@
 import com.cloudbees.groovy.cps.NonCPS
-import dev.raulstechtips.jenkins.helpers.PipelineSteps
 import dev.raulstechtips.jenkins.helpers.ShellQuote
+import dev.raulstechtips.jenkins.helpers.SourceCheckout
 import groovy.json.JsonSlurperClassic
 
 /**
  * Runs an opengrep scan with the pinned rules for each language found in the repo.
  *
- * It reads the opengrep-rules.yaml and tools.yaml resources and picks the rule folders whose globs
- * match a file outside .git, .pipeline and chart templates. When none match, it logs that and
- * returns. In the tools container it downloads the pinned opengrep binary, checks its SHA-256, and
- * fetches the rules repo at the pinned commit. In the shell container it scans the repo, excluding
- * charts and .pipeline, into .pipeline/reports/opengrep.sarif. The scan runs with HOME set to
- * .pipeline/home, because the binary unpacks itself into $HOME/.cache and the shell image has no
- * writable home for the agent user. It marks validated SARIF as available to SonarQube.
- * Same-repository PRs with SonarQube enabled scan their exact head in an isolated checkout.
+ * It scans an isolated checkout of the PR head or the branch commit, so build output in the workspace
+ * is not scanned. It reads the opengrep-rules.yaml and tools.yaml resources and picks the rule folders
+ * whose globs match a file outside .git, .pipeline and chart templates. When none match, it logs that
+ * and returns. In the tools container it downloads the pinned opengrep binary, checks its SHA-256, and
+ * fetches the rules repo at the pinned commit. In the shell container it scans the checkout, excluding
+ * charts and .pipeline, into .pipeline/reports/opengrep.sarif of the workspace. The scan runs with
+ * HOME set to .pipeline/home, because the binary unpacks itself into $HOME/.cache and the shell image
+ * has no writable home for the agent user. It marks validated SARIF as available to SonarQube.
  * Strict mode fails on scanner errors, not findings.
  *
  * @param cfg the loaded pipeline config
@@ -26,36 +26,27 @@ def call(Map cfg) {
     Map tools = readYaml(text: libraryResource('dev/raulstechtips/jenkins/tools.yaml'))
     Map pins = validate(rules, tools)
 
+    String head = 'HEAD'
+    if (env.CHANGE_ID) {
+        head = scmRevision().head
+        if (!matches(head, '[0-9a-f]{40}')) {
+            error('opengrep: missing or invalid PR head commit')
+        }
+    }
     String source = null
     try {
-        if (env.CHANGE_ID && !env.CHANGE_FORK && PipelineSteps.shouldRun(cfg, 'sonarqube')) {
-            String head = scmRevision().head
-            if (!matches(head, '[0-9a-f]{40}')) {
-                error('opengrep: missing or invalid PR head commit')
-            }
-            container('tools') {
-                // Use the shared volume, not a container-local /tmp. Fetch only from the existing
-                // checkout so no remote or credentials need to be copied into this repository.
-                source = sh(returnStdout: true, script: 'set -eu\n' +
-                    'mkdir -p .pipeline\n' +
-                    'mktemp -d .pipeline/opengrep-source.XXXXXXXX\n').trim()
-                String quotedSource = ShellQuote.quote(source)
-                sh('set -eu\n' +
-                    'export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null\n' +
-                    'git init -q ' + quotedSource + '\n' +
-                    'git -C ' + quotedSource + ' fetch --quiet --no-tags --no-recurse-submodules "$PWD" ' +
-                    ShellQuote.quote(head) + '\n' +
-                    'git -C ' + quotedSource + ' -c core.hooksPath=/dev/null checkout --quiet --detach ' +
-                    ShellQuote.quote(head) + '\n')
-            }
+        container('tools') {
+            // Use the shared volume, not a container-local /tmp.
+            source = sh(returnStdout: true, script: 'set -eu\n' +
+                'mkdir -p .pipeline\n' +
+                'mktemp -d .pipeline/opengrep-source.XXXXXXXX\n').trim()
+            sh('set -eu\n' +
+                'export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null\n' +
+                SourceCheckout.commands(source, head))
         }
 
         List folders
-        if (source) {
-            dir(source) {
-                folders = detectFolders((Map) rules.get('languages'))
-            }
-        } else {
+        dir(source) {
             folders = detectFolders((Map) rules.get('languages'))
         }
         if (folders.isEmpty()) {
@@ -103,21 +94,19 @@ private void runScan(Map pins, List folders, String source) {
             'git -C ' + ShellQuote.quote(dir) + ' checkout FETCH_HEAD\n')
     }
 
-    String prefix = source ? '"$workspace"/' : ''
     String configs = ''
     for (String folder : folders) {
-        configs += ' --config ' + prefix + ShellQuote.quote(dir + '/' + folder)
+        configs += ' --config "$workspace"/' + ShellQuote.quote(dir + '/' + folder)
     }
     container('shell') {
         sh('set -eu\n' +
             'rm -f -- ' + report + '\n' +
             'mkdir -p .pipeline/home\n' +
-            (source ? 'workspace="$PWD"\ncd ' + ShellQuote.quote(source) + '\n' : '') +
-            'HOME="' + (source ? '$workspace' : '$PWD') + '/.pipeline/home" ' +
-            prefix + ShellQuote.quote(bin) + ' scan' + configs +
-            ' --strict --no-error --sarif --output ' + prefix + report +
+            'workspace="$PWD"\ncd ' + ShellQuote.quote(source) + '\n' +
+            'HOME="$workspace/.pipeline/home" "$workspace"/' + ShellQuote.quote(bin) + ' scan' + configs +
+            ' --strict --no-error --sarif --output "$workspace"/' + report +
             ' --exclude charts --exclude .pipeline .\n' +
-            'test -s ' + prefix + report + '\n')
+            'test -s "$workspace"/' + report + '\n')
     }
 }
 
