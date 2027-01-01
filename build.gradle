@@ -27,7 +27,7 @@ sourceSets {
 dependencies {
     // The controller runs Groovy 2.4 and JenkinsPipelineUnit declares 2.4.21.
     implementation 'org.codehaus.groovy:groovy-all:2.4.21'
-    compileOnly 'com.cloudbees:groovy-cps:4412.v58130db_d7092'
+    compileOnly 'com.cloudbees:groovy-cps:4415.v86e7d5cc93d0'
     testImplementation 'com.lesfurets:jenkins-pipeline-unit:1.32'
     testImplementation 'org.yaml:snakeyaml:2.7'
     testImplementation 'org.junit.jupiter:junit-jupiter:6.1.3'
