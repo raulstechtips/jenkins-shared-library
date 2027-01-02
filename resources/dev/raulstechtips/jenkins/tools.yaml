@@ -36,9 +36,9 @@ node:
   version: 26.15.1-bookworm
   digest: sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be
 renovate:
-  image: renovate/renovate:45.56.2@sha256:60480bd7ef0919c07d031180ff98427daf108d2596f5fa15c91bd3bdc44e6f97
-  version: 45.56.2
-  digest: sha256:60480bd7ef0919c07d031180ff98427daf108d2596f5fa15c91bd3bdc44e6f97
+  image: renovate/renovate:45.60.2@sha256:696c7da27d3238a921d286eb2fa153394c90b94f6be636151b0426cd2b4198f8
+  version: 45.60.2
+  digest: sha256:696c7da27d3238a921d286eb2fa153394c90b94f6be636151b0426cd2b4198f8
 shell:
   image: debian:stable-slim@sha256:09afc6087a444deec19abd798c3329eb75ced50e45e37455e4fe638ef4bc84db
   version: stable-slim
